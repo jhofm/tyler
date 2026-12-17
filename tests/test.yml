@@ -1,0 +1,21 @@
+# Run from the repo root:  python tyler.py scan --config tests/test.yml
+media-paths:
+  - tests/testmedia
+  - D:\definitely-not-here          # intentional: non-existent path must be skipped
+renderers:
+  - type: mpv-video
+    file-extensions: [mp4]
+  - type: mpv-slideshow
+    file-extensions: [png, gif]
+    slide-duration: 0.5
+    min-images: 2
+    max-images: 4
+layout:
+  type: pack
+  min-cell: 60
+  tile-min: 6
+  tile-max: 15
+scan:
+  cache-dir: tests/testcache
+  max-depth: 50
+  file-extensions: [png, jpg, gif, mp4]
