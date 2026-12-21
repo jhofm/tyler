@@ -6,6 +6,31 @@
 
 Tyler creates fullscreen dynamic video and slideshow tilesets from local media files using [mpv media player](https:://mpv.io).
 
+
+Here are some screenshots of tyler at work: 
+
+<br/>
+<table align="left" width="100%">
+  <tr>
+    <td align="center">
+      <a href="./assets/widescreen_16xmpv-video_tile.png"><img src="./assets/widescreen_16xmpv-video_tile_thumb.png" alt="A wide tileset of video tiles rendered by mpv" width="400" /></a>
+      <br/>
+      16 <code>mpv-video</code> tiles
+    </td>
+    <td align="center">
+      <a href="./assets/widescreen_38xmpv-slideshow_tile.png"><img src="./assets/widescreen_38xmpv-slideshow_tile_thumb.png" alt="A wide tileset of slideshow tiles rendered by mpv" width="400" /></a>
+      <br/>
+      38 <code>mpv-slideshow</code> tiles
+    </td>
+    <td align="center">
+      <a href="./assets/widescreen_60xmixed_tiles.png"><img src="./assets/widescreen_60xmixed_tiles_thumb.png" alt="A wide tileset of slideshow tiles rendered by mpv" width="400" /></a>
+      <br/>
+      60  mixed tiles
+    </td>
+  </tr>
+</table>
+<br/>
+
 *This is a pet project and a capability test for local Qwen3.8 Flash Next & Qwen4 35B-A3B. Don't expect much in terms of support if you download it.* 😉
 
 ## How it works
@@ -31,111 +56,25 @@ Systems support is currently very limited.
 | Python deps | `pyyaml` — the only third-party package |
 | External binaries | `mpv` and `ffprobe` — both must be on PATH |
 
+**`mpv` and `ffprobe` must be exist on PATH.** `scan` needs `ffprobe`, `run` needs `mpv`.
+
+You can get both via [chocolatey](https://chocolatey.org/install). (```choco install ffmpeg```)
+
 ---
 
 ## Quick start
 
 ```
-py tyler.py scan            # build the media caches
-py tyler.py run             # display tiles from media paths in the default config at ~/.tyler/config.yml
-py tyler.py run  Z:\media   # scan that folder, then tile it — no config edit
+py tyler.py run Z:\media    # scan the given folder, then start the tileset (easiest)
+py tyler.py scan            # only scan for media, probe it and build/update the media caches
+py tyler.py run             # run only with config settings ~/.tyler/config.yml
+
 ```
 
 `run <path>` creates the default config if there is none, scans that folder, and tiles
 it — all in one command. The path overrides `media-paths` for that run only; every other
 config key still applies. `scan <path>` scans that folder instead of the config's
 `media-paths`. A path that does not exist is an argument error (exit 1).
-
-
-
-   **`mpv` and `ffprobe` must be exist on PATH. `scan` needs
-   `ffprobe`, `run` needs `mpv`; the one the mode needs is looked up before any work and
-   missing → exit 4, e.g. `error: ffprobe is not on PATH — scan needs it. Download ffprobe & ffpmeg
-   and add its folder to PATH.` 
-   You can get both via [chocolatey](https://chocolatey.org/install).
-   ```
-    choco install ffmpeg
-   ```
-
-2. **Scan.**
-
-   ```
-   py tyler.py scan --config my.yml
-   ```
-
-   ```
-   z_media_30371d6b94a09aa5084a18b47003ae65__media.cache: 512 candidates, 0 existing entries
-   z_media_30371d6b94a09aa5084a18b47003ae65__media.cache: 512 candidates, 498 entries, 0 reused, 14 skipped
-   total: 512 candidates, 498 entries, 0 reused, 14 skipped
-   ```
-
-   On a long scan a single progress line is rewritten in place every 20 files:
-
-   ```
-   [scan] z_media_30371d6b94a09aa5084a18b47003ae65__media.cache 137/512 (27%) new:110 cached:27 skipped:2
-   ```
-
-3. **Run.**
-
-   ```
-   py tyler.py run --config my.yml
-   tyler: 6 tiles running, ESC, Q or Ctrl+C to stop
-   ```
-
-   The mpv windows cover the terminal, so pressing **ESC** or **Q** in *any* window stops the run:
-   tyler installs a global keyboard hook and sends each tile a `quit` command over its mpv
-   IPC pipe instead of killing the process. If the hook cannot be installed tyler warns and
-   `Ctrl+C` still works.
-
-
-Tile geometry and mpv startup params can be tested with `--dry-run`:
-
-```
-py tyler.py run --config my.yml --dry-run --seed 42 --tile-min 6 --tile-max 6
-```
-
-```
-warn: mpv-slideshow needs at least 2 image(s) per slideshow, this ratio group has 1: Z:\media\2560x1080_e.png
-layout pack  coverage 96.4%  tiles 6  min side 216  max ratio deviation 0.09%
-tile 1: 2482x1392+0+0   1.78 letterbox   Z:\media\1919x1076_k.png   [slideshow of 2 slides]
-  mpv.exe --no-config ... --mute=yes --geometry=2482x1392+0+0 --title=tyler-0x0 --input-ipc-server=tyler-<pid>-0x0 --loop-playlist=inf --image-display-duration=0.5 Z:\media\1919x1076_k.png Z:\media\640x360_h.png
-tile 2: 742x417+2482+0   16:9 letterbox   Z:\media\640x360_v.mp4
-  mpv.exe --no-config ... --mute=yes --geometry=742x417+2482+0 --title=tyler-2482x0 --input-ipc-server=tyler-<pid>-2482x0 --loop-file=inf --image-display-duration=inf --start=50% Z:\media\640x360_v.mp4
-```
-
-Real packing on a 3440x1392 work area (seed 42, fixture pool of 6 tiles):
-
-```
-+---------------------------------------+-----------+---+
-|                                       |           |   |
-|                                       |           | 3 |
-|                                       |     2     +---+
-|                                       |           |   |
-|                                       |           |   |
-|                                       +-----------+ 4 |
-|                                       |           |   |
-|                                       |           |   |
-|                                       |           |   |
-|                                       |     5     +---+
-|                  1                    |           |
-|                                       |           |
-|                                       +-----------+
-|                                       |           |
-|                                       |           |
-|                                       |           |
-|                                       |           |
-|                                       |     6     |
-|                                       |           |
-|                                       |           |
-|                                       |           |
-|                                       |           |
-+---------------------------------------+-----------+
-```
-
-1 is a slideshow of two 16:9 images, 5 and 6 slideshows of four and three; 2, 3 and 4 are
-single videos.
-
----
 
 ## How it works
 
@@ -259,19 +198,10 @@ directly, e.g. `py tests/proofs/pack_sweep.py`. Fixture media are generated by
 ## Current limitations
 - needs 64 bit Windows
 - Primary monitor only
-- Windows will not open a window narrower than 136 px or shorter than 39 px — it silently
-  enlarges it. `pack` therefore never emits a rect below those floors, which puts a
-  practical ceiling on tile count: on 1920x1080 mixed-ratio pools pack reliably handles
-  `n ≤ 30` and often refuses `n = 40`; on 3440x1392 it handles `n = 40` (19/20 pools).
-  When it cannot pack, it exits 3 and tells you to lower `layout.tile-max`.
-- mpv clamps a window to the work area, so a tile sized to the full screen height is only
-  correct because the work area is read correctly; a taskbar change between scan and run
-  can leave a small gap.
-- A tile is letterboxed when no pool item matches its rect exactly. Crop-to-fill
-  (`--panscan=1.0`) is deliberately not used.
-- Cache collisions: two different directories can normalize to the same cache name; the
-  `# root=` header disambiguates them, but they share a file.
-
+- layout regeneration could be snappier on large tilesets
+- a taskbar change between scan and run can leave a small gap.
+- A tile is letterboxed when no pool item matches its rect exactly. Crop-to-fill is deliberately not used.
+- Cache collisions: two different directories can normalize to the same cache name
 
 ## Files
 
