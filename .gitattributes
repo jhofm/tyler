@@ -1,0 +1,18 @@
+# Everything text in this repo is stored and checked out with LF.
+*.py    text eol=lf
+*.md    text eol=lf
+*.txt   text eol=lf
+*.yml   text eol=lf
+*.yaml  text eol=lf
+*.csv   text eol=lf
+*.json  text eol=lf
+*.cache text eol=lf
+*.log   text eol=lf
+.gitignore text eol=lf
+LICENSE  text eol=lf
+
+*.png binary
+*.gif binary
+*.jpg binary
+*.mp4 binary
+*.psd binary
