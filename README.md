@@ -233,6 +233,7 @@ Keys the config sets are merged over those defaults; a key the renderer does not
 declare is warned about and ignored. Renderer options are config-only — no CLI flag
 overrides them. Each renderer ships `docs/<name>-reference.md` documenting the flags it
 uses; both mpv renderers share `docs/mpv-reference.md`.
+
 ---
 
 ## Tests
