@@ -226,7 +226,7 @@ py tyler.py <mode> [path] [flags]     mode ∈ {scan, run}
 
 ---
 
-## Extending it
+## Extending it ##
 
 Renderers and layouts are single-file plugins discovered by name from the config.
 Keys the config sets are merged over those defaults; a key the renderer does not
