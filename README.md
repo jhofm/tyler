@@ -67,16 +67,11 @@ Systems support is currently very limited.
 ## Quick start
 
 ```
-py tyler.py run Z:\media    # scan the given folder, then start the tileset (easiest)
-py tyler.py scan            # only scan for media, probe it and build/update the media caches
-py tyler.py run             # run only with config settings ~/.tyler/config.yml
+py tyler.py run Y:\media Z:\media  # scan the given folders, then start the tileset (easiest)
+py tyler.py scan                   # only scan for media, probe it and build/update the media caches
+py tyler.py run                    # run only with config settings ~/.tyler/config.yml
 
 ```
-
-`run <path>` creates the default config if there is none, scans that folder, and tiles
-it — all in one command. The path overrides `media-paths` for that run only; every other
-config key still applies. `scan <path>` scans that folder instead of the config's
-`media-paths`. A path that does not exist is an argument error (exit 1).
 
 ## How it works
 

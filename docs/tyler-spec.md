@@ -51,7 +51,7 @@ Tiles have no window decorations. Rectangles never overlap and never leave a til
 ```
 tyler.py               # entry point: parse args, load config, dispatch to a mode
 src/
-  cli.py               # argument parsing and the optional media path
+  cli.py               # argument parsing and the optional media paths
   config.py            # config structure, defaults, default-file generation, validation
   media.py             # Rect, MediaItem, ratio labels, media-path resolution
   cache.py             # cache naming, CSV rows and the scan lock
@@ -91,7 +91,7 @@ fixture path depends on the current directory. There is no binary stub: `mpv` an
 
 ## 4. Command line
 
-CLI grammar, the flag table, validation order, and what the positional `path` argument overrides for a single invocation (§4a).
+CLI grammar, the flag table, validation order, and what the positional `path` arguments (any number) override for a single invocation (§4a).
 [Full chapter → subspecs/command_line.md](subspecs/command_line.md)
 
 ## 5. Exit codes

@@ -347,7 +347,7 @@ NO_MEDIA_CONFIG = (
 
 
 class TestPathArgument(unittest.TestCase):
-    """§4a: the second positional argument replaces media-paths for one invocation."""
+    """§4a: the positional path arguments replace media-paths for one invocation."""
 
     def setUp(self):
         shutil.rmtree(FAKE_HOME, ignore_errors=True)
@@ -413,9 +413,38 @@ class TestPathArgument(unittest.TestCase):
             self.assertEqual(code, 1, out)
             self.assertIn("does not exist", out)
 
-    def test_a_third_positional_is_a_cli_error(self):
-        code, out = run_cli(["scan", MEDIA, os.path.join(MEDIA, "sub")])
-        self.assertEqual(code, 1, out)
+    def test_several_paths_are_all_scanned(self):
+        sub = os.path.join(MEDIA, "sub")
+        code, out = run_cli(["scan", "--config", self.cfg, MEDIA, sub])
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.cache_roots(), [f"# root={MEDIA}", f"# root={sub}"])
+
+    def test_paths_may_be_intermixed_with_flags(self):
+        sub = os.path.join(MEDIA, "sub")
+        code, out = run_cli(["scan", MEDIA, "--config", self.cfg, "--refresh", sub])
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.cache_roots(), [f"# root={MEDIA}", f"# root={sub}"])
+
+    def test_duplicate_paths_are_scanned_once(self):
+        code, out = run_cli(["scan", "--config", self.cfg, MEDIA, MEDIA])
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.cache_roots(), [f"# root={MEDIA}"])
+
+    def test_run_with_several_paths_scans_them_all_before_tiling(self):
+        sub = os.path.join(MEDIA, "sub")
+        code, out = run_cli(["run", "--config", self.cfg, "--dry-run", "--seed", "42",
+                            "--tile-min", "6", "--tile-max", "6", MEDIA, sub])
+        self.assertEqual(code, 0, out)
+        self.assertIn("candidates", out)      # the implicit scan really ran
+        self.assertIn("tile 1:", out)
+        self.assertEqual(self.cache_roots(), [f"# root={MEDIA}", f"# root={sub}"])
+
+    def test_a_nonexistent_path_among_several_is_a_cli_error(self):
+        missing = os.path.join(TCT, "no-such-media")
+        for mode in ("scan", "run"):
+            code, out = run_cli([mode, MEDIA, missing])
+            self.assertEqual(code, 1, out)
+            self.assertIn("does not exist", out)
 
 
 class TestOnlyFlag(unittest.TestCase):

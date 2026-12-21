@@ -1,4 +1,4 @@
-"""Command line: the mode argument, its flags and the optional media path
+"""Command line: the mode argument, its flags and the optional media paths
 (docs/tyler-spec.md §4, §5).
 
 Flag *validation* lives here; applying a flag to the config and dispatching to a
@@ -35,8 +35,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("mode", choices=["scan", "run"], help="scan: build caches, run: display tiles")
     p.add_argument(
-        "path", nargs="?", default=None,
-        help="media directory (or a file in it) to use instead of the config's media-paths",
+        "paths", nargs="*", metavar="path",
+        help="media directories (or files in them) to use instead of the config's "
+             "media-paths; repeatable",
     )
     p.add_argument(
         "--config", default=None,
@@ -74,15 +75,22 @@ def parse_args(argv: list) -> argparse.Namespace:
     return args
 
 
-def resolve_target(raw: str | None) -> str | None:
-    """Absolute path of the command-line media argument, or None if absent.
+def resolve_targets(raws: list | None) -> list | None:
+    """Absolute paths of the command-line media arguments, or None if absent.
 
     Unlike a config entry, a bad command-line path is a CLI error (exit 1) rather
     than a warning: the user typed it and a typo would silently scan nothing.
+    Duplicates are dropped, keeping the order of first occurrence.
     """
-    if raw is None:
+    if not raws:
         return None
-    path = os.path.abspath(os.path.expanduser(raw))
-    if not (os.path.isdir(path) or os.path.isfile(path)):
-        fail(EXIT_CLI, f"media path does not exist: {raw}")
-    return path
+    paths, seen = [], set()
+    for raw in raws:
+        path = os.path.abspath(os.path.expanduser(raw))
+        if not (os.path.isdir(path) or os.path.isfile(path)):
+            fail(EXIT_CLI, f"media path does not exist: {raw}")
+        key = os.path.normcase(path)
+        if key not in seen:
+            seen.add(key)
+            paths.append(path)
+    return paths

@@ -96,8 +96,8 @@ string interpolation, so a default that is not a plain scalar (a list, a string 
 
 ```yaml
 # tyler configuration.
-# Fill in media-paths, or skip the file and name a directory as the second
-# argument: py tyler.py run C:\Media
+# Fill in media-paths, or skip the file and name directories as arguments:
+# py tyler.py run C:\Media D:\MoreMedia
 # mpv and ffprobe are not config keys: they must be on PATH.
 media-paths: []
 

@@ -305,8 +305,8 @@ def default_config_text() -> str:
         entries.append("\n".join(lines))
     return (
         "# tyler configuration.\n"
-        "# Fill in media-paths, or skip the file and name a directory as the second\n"
-        "# argument: py tyler.py run C:\\Media\n"
+        "# Fill in media-paths, or skip the file and name directories as arguments:\n"
+        "# py tyler.py run C:\\Media D:\\MoreMedia\n"
         "# mpv and ffprobe are not config keys: they must be on PATH.\n"
         "media-paths: []\n"
         "\n"
@@ -578,9 +578,9 @@ def resolve_path(path: str) -> str:
 def load_config(path: str, media_paths: list | None = None) -> Config:
     """Parse the config file.
 
-    `media_paths` replaces the file's `media-paths` when the command line names a
-    directory, so a path given as the second argument overrides the config and the
-    required-key check is satisfied by it (§4).
+    `media_paths` replaces the file's `media-paths` when the command line names
+    directories, so paths given as arguments override the config and the
+    required-key check is satisfied by them (§4).
     """
     p = os.path.abspath(os.path.expanduser(path))
     if not os.path.isfile(p):

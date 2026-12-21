@@ -12,9 +12,9 @@ src/media.py (the tile model, media-path resolution), src/cache.py (cache naming
 CSV rows), src/cli.py (argument parsing). Plugins live in src/renderers/ and
 src/layouts/; the two mpv renderers share src/renderers/_mpv_base.py.
 
-An optional second argument names a media directory (or one of its files) and
-overrides the config's media-paths: `run <path>` scans that directory first, then
-tiles it, so a first run needs no edited config file.
+Any number of optional arguments name media directories (or files in them) and
+override the config's media-paths: `run <path>...` scans those directories first,
+then tiles them, so a first run needs no edited config file.
 
 Each tile is launched by the renderer whose `file-extensions` matches its file and
 whose `claims()` accepts it — `.gif` is claimed by both mpv renderers, and whether
@@ -26,7 +26,7 @@ from __future__ import annotations
 
 import sys
 
-from src.cli import parse_args, resolve_target
+from src.cli import parse_args, resolve_targets
 from src.config import (
     EXIT_CLI,
     EXIT_OK,
@@ -52,18 +52,18 @@ def main(argv: list) -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
     args = parse_args(argv)
-    target = resolve_target(args.path)
+    targets = resolve_targets(args.paths)
     try:
         if args.config is None:
             path, created = ensure_default_config()
             if created:
                 warn(f"created the default config at {path} — fill in media-paths, "
-                     "or give a directory as the second argument (tyler.py run <path>)")
+                     "or give a directory as an argument (tyler.py run <path>)")
         else:
             path = args.config
-        cfg = load_config(path, media_paths=[target] if target else None)
+        cfg = load_config(path, media_paths=targets)
         if args.workers is not None:
-            if args.mode == "scan" or target:
+            if args.mode == "scan" or targets:
                 cfg.scan.workers = resolve_workers(args.workers, "--workers")
             else:
                 warn("--workers is a scan-mode flag; run without a path does not scan")
@@ -75,7 +75,7 @@ def main(argv: list) -> int:
             if args.only:
                 warn("--only is a run-mode flag; ignored by scan")
             return scan(cfg, args.refresh, args.verbose)
-        if args.refresh and not target:
+        if args.refresh and not targets:
             warn("--refresh is a scan-mode flag; run mode only reads caches")
         if args.tile_min is not None:
             cfg.layout.tile_min = args.tile_min
@@ -91,7 +91,7 @@ def main(argv: list) -> int:
             if not kept:
                 fail(EXIT_CLI, "--only matches none of the configured renderers "
                      f"(configured: {', '.join(r.type for r in cfg.renderers)})")
-        if target:
+        if targets:
             # Scan with the original config; --only applies to tile selection.
             scan(cfg, args.refresh, args.verbose)
         if kept is not None:
