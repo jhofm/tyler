@@ -17,7 +17,7 @@ the relevant section before changing behaviour, and keep it in sync.
 |Path|Role|
 |---|---|
 |`tyler.py`|entry point only: args, config load, mode dispatch, Ctrl+C|
-|`src/cli.py`|parser, flag validation, `resolve_target` for the positional path|
+|`src/cli.py`|parser, flag validation, `resolve_targets` for the positional paths|
 |`src/config.py`|config structure/defaults/scaffold/validation, exit codes, `resolve_path`, `load_plugin`, `require_on_path`|
 |`src/media.py`|`Rect`, `MediaItem`, `ratio_label`, `top_dirs`|
 |`src/cache.py`|cache naming, CSV rows, scan-dir lock|
@@ -38,10 +38,10 @@ the relevant section before changing behaviour, and keep it in sync.
 - `scan(cfg, refresh, verbose)`, `run(cfg, dry_run, verbose, seed)`;
   `load_config(path, media_paths=None)` → `Config`, `ensure_default_config()` (scaffold
   written only if the default path is absent). Probing parallelism: `scan.workers`.
-- A positional `path` overrides `media-paths` for that invocation only. In `run` mode it
-  scans that directory first (`tyler.py` main), so `run <path>` writes a cache before
-  tiling; without one, `run` never scans. Nonexistent `path` → exit 1 (`resolve_target`);
-  an invalid config entry is only a warning + skip. (spec §4a)
+- Any number of positional `path` arguments override `media-paths` for that invocation
+  only. In `run` mode they are scanned first (`tyler.py` main), so `run <path>...` writes
+  a cache before tiling; without any, `run` never scans. Nonexistent `path` → exit 1
+  (`resolve_targets`); an invalid config entry is only a warning + skip. (spec §4a)
 
 ## Pitfalls hit here
 
@@ -80,7 +80,7 @@ the relevant section before changing behaviour, and keep it in sync.
   `line.split(",")`. One file per top dir:
   `<normalize(top)>_<md5 of resolved path>__media.cache`.
 - **Config relative paths** resolve against the current working directory (where tyler
-  was launched from), not the checkout directory; the second positional `path` is
+  was launched from), not the checkout directory; each positional `path` is
   cwd-relative too; `~` is expanded (`config.resolve_path`).
 - **The default config is never rewritten**: after renderer defaults change, an existing
   `~\.tyler\config.yml` keeps stale values — delete it to regenerate.
