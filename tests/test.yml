@@ -16,6 +16,6 @@ layout:
   tile-min: 6
   tile-max: 15
 scan:
-  cache-dir: tests/testcache
+  cache-dir: tests/tct/test_yml_cache
   max-depth: 50
   file-extensions: [png, jpg, gif, mp4]
