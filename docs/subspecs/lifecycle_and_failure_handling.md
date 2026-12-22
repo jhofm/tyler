@@ -124,7 +124,7 @@ that is never interrupted opens nothing.
 
 `--dry-run` prints the layout summary, then one line per tile and the full command line it would launch. For a slideshow whose positional slide list would exceed the Windows command-line limit, that line uses `--playlist=<generated playlist path>`; `--dry-run` does not create the playlist file, launches nothing, and exits 0:
 
-Actual output on the development machine (`py tyler.py run --config tests/test.yml --dry-run --seed 42 --tile-min 6 --tile-max 6`), where the fixture config gives `mpv-video` the videos and `mpv-slideshow` the images:
+Actual output on the development machine (`py tyler.py run --config tests/proofs/layout_coverage_cfg.yml --dry-run --seed 42 --tile-min 6 --tile-max 6`), where the fixture config gives `mpv-video` the videos and `mpv-slideshow` the images:
 
 ```
 warn: mpv-slideshow needs at least 2 image(s) per slideshow, this ratio group has 1: C:\workspace\tyler\tests\testmedia\720x1280_f.png
