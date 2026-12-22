@@ -4,7 +4,7 @@ Run from the repo root:  python tests/proofs/pixel_alignment.py
 
 Needs a screen with no other windows on top of the tiles: the check reads
 screen pixels, so overlapping windows produce false hits. Writes its own config in
-tests/testcache/align.yml, so real mpv and ffprobe must be on PATH.
+tests/tct/align/align.yml, so real mpv and ffprobe must be on PATH.
 
 Generates a pool of solid-colour videos in tests/proofs/alignpool/, launches a real
 6-tile run, screenshots the screen while it is running, and for each tile reports
@@ -49,9 +49,9 @@ for i, (w, h) in enumerate(SIZES):
 
 cache_dir = os.path.join(HERE, "aligncache")
 shutil.rmtree(cache_dir, ignore_errors=True)      # stale png entries would skew the pool
-testcache_dir = os.path.join(os.path.dirname(HERE), "testcache")
-os.makedirs(testcache_dir, exist_ok=True)         # absent in a fresh clone
-cfg_path = os.path.join(testcache_dir, "align.yml")
+tct_dir = os.path.join(os.path.dirname(HERE), "tct", "align")
+os.makedirs(tct_dir, exist_ok=True)               # absent in a fresh clone
+cfg_path = os.path.join(tct_dir, "align.yml")
 with open(cfg_path, "w", newline="\n") as f:
     f.write(f"media-paths:\n  - {os.path.relpath(pool_dir, ROOT)}\n"
             "renderers:\n  - type: mpv-video\n    file-extensions: [mp4]\n"

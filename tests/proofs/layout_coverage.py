@@ -16,7 +16,7 @@ import src.run as run_mode
 from src.config import load_config
 from src.media import top_dirs
 
-CFG = os.path.join(ROOT, "tests", "test.yml")
+CFG = os.path.join(HERE, "layout_coverage_cfg.yml")
 W, H, ox, oy = run_mode.work_area()
 # run mode needs a cache; build it from the fixtures first
 scan = subprocess.run([sys.executable, os.path.join(ROOT, "tyler.py"), "scan", "--config", CFG],

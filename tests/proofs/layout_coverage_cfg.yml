@@ -1,4 +1,4 @@
-# Run from the repo root:  python tyler.py scan --config tests/test.yml
+# Run from the repo root:  python tyler.py scan --config tests/proofs/layout_coverage_cfg.yml
 media-paths:
   - tests/testmedia
   - D:\definitely-not-here          # intentional: non-existent path must be skipped
@@ -16,6 +16,6 @@ layout:
   tile-min: 6
   tile-max: 15
 scan:
-  cache-dir: tests/testcache
+  cache-dir: tests/tct/layout_coverage_cache
   max-depth: 50
   file-extensions: [png, jpg, gif, mp4]

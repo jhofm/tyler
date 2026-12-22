@@ -73,8 +73,6 @@ docs/
 tests/
   README.md            # how to run each suite and what it proves
   tct/                 # experiments (gitignored)
-  test.yml             # fixture config
-  testcache/           # folder for temporary fixture files (gitignored, auto wiped)
   testmedia/           # fixture media (solid-colour videos, a broken file)
   testtools/           # make_media.py fixture generator
   unit/                # unittest suite: renderers, layouts, cache row format
