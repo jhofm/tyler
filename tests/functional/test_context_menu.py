@@ -65,7 +65,7 @@ class TestRegister(RegistryCase):
         run_cli(["setup"])
         for path, placeholder in TARGETS:
             _, command = verb(path)
-            self.assertEqual(command.split(" run ")[1], f'"{placeholder}"')
+            self.assertEqual(command.split(" run ")[1], f'"{placeholder}\\."')
 
     def test_a_second_run_does_not_duplicate_or_blank_the_verb(self):
         run_cli(["setup"])

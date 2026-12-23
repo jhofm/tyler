@@ -1,4 +1,4 @@
-"""setup mode: register / unregister `tyler run` in Explorer's folder menus
+r"""setup mode: register / unregister `tyler run` in Explorer's folder menus
 (docs/tyler-spec.md §16).
 
 Two shell verbs are written, both under HKEY_CURRENT_USER\Software\Classes, so
@@ -131,8 +131,15 @@ def interpreter() -> str:
 
 
 def entry_command(exe: str, script: str, placeholder: str) -> str:
-    """The command Explorer runs; both paths are quoted so spaces survive."""
-    return f'"{exe}" "{script}" run "{placeholder}"'
+    """The command Explorer runs; both paths are quoted so spaces survive.
+
+    The placeholder is terminated with ``\\.`` inside the quotes: a drive-root
+    substitution (`%V` = ``C:\\``) would otherwise end the quoted run argument
+    with a backslash that escapes the closing quote under Windows' quoting
+    rules, and the process would receive a malformed path (``C:" run "``).
+    ``C:\\.`` normalises to the drive root itself.
+    """
+    return f'"{exe}" "{script}" run "{placeholder}\\."'
 
 
 def _subtree(registry: Registry, path: str):

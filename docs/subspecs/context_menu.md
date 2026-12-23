@@ -14,12 +14,13 @@ Every key is under **HKCU**, so setup needs no elevation and affects only the cu
 ### 16b. The command line registered
 
 ```
-"<interpreter>" "<absolute tyler.py>" run "<placeholder>"
+"<interpreter>" "<absolute tyler.py>" run "<placeholder>\."
 ```
 
 - **interpreter** — `sys.executable` of the invocation that ran setup. `py` is not guaranteed to be on PATH for a process Explorer starts, so the entry names the interpreter actually in use.
 - **tyler.py** — resolved from `src/mode_setup.py`'s parent directory, never from the working directory, so the entry works whatever folder Explorer is viewing and survives a move of the checkout.
 - Both are quoted, so paths containing spaces survive Explorer's command parsing.
+- **`\.` terminator** — the substituted folder is terminated with `\.` inside the quotes. Without it a drive-root substitution (`%V` = `C:\`) ends the quoted argument with a backslash that escapes the closing quote under Windows' argument rules, and Python receives `C:"` instead of the path (measured with `CommandLineToArgvW`). `C:\.` normalises to the drive root itself, and `run <path>...` resolves paths with `os.path.abspath`.
 
 ### 16c. Name collisions
 

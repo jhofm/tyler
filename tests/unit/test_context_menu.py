@@ -62,7 +62,7 @@ class TestRegister(unittest.TestCase):
             label, command = verb(reg, path)
             self.assertEqual(label, MENU_LABEL)
             self.assertIn('" run "', command)
-            self.assertEqual(command.split(" run ")[1], f'"{placeholder}"')
+            self.assertEqual(command.split(" run ")[1], f'"{placeholder}\\."')
 
     def test_paths_are_quoted_and_absolute(self):
         reg = FakeRegistry()
@@ -70,7 +70,7 @@ class TestRegister(unittest.TestCase):
         _, command = verb(reg, TARGETS[0][0])
         self.assertTrue(command.startswith(f'"{interpreter()}" '))
         self.assertTrue(f'"{tyler_script()}" run ' in command)
-        self.assertTrue(command.endswith('"%1"'))
+        self.assertTrue(command.endswith(r'run "%1\."'))
 
     def test_rerunning_on_its_own_verb_is_idempotent(self):
         reg = FakeRegistry()
@@ -154,7 +154,15 @@ class TestCommandShape(unittest.TestCase):
                                 r"C:\My Tyler\tyler.py", "%1")
         self.assertEqual(command,
                          f'"C:\\Program Files\\Python\\python.exe" '
-                         f'"C:\\My Tyler\\tyler.py" run "%1"')
+                         f'"C:\\My Tyler\\tyler.py" run "%1\\."')
+
+    def test_a_drive_root_substitution_terminates_inside_the_quotes(self):
+        # %V on a drive root substitutes "C:\"; a trailing backslash would
+        # escape the closing quote, so the placeholder gets a "\." terminator
+        command = entry_command(r"C:\Python\python.exe", r"C:\t\tyler.py", "%V")
+        self.assertTrue(command.endswith(r'run "%V\."'))
+        substituted = command.replace("%V", "C:\\")  # simulate Explorer
+        self.assertEqual(substituted.split(" run ")[1], '"C:\\\\."')
 
     def test_the_two_targets_use_the_placeholders_explorer_documents(self):
         self.assertEqual({p for _, p in TARGETS}, {"%1", "%V"})
