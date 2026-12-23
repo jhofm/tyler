@@ -73,7 +73,7 @@ class TestRegister(RegistryCase):
         code, out = run_cli(["setup"])
         self.assertEqual(code, 0, out)
         self.assertEqual(verb(PATHS[0]), first)
-        self.assertEqual(registry.subkeys("Directory\\Background\\shell"), [MENU_NAME])
+        self.assertEqual(registry.subkeys("Directory\\Background\\shell").count(MENU_NAME), 1)
 
     def test_remove_deletes_both_verbs(self):
         run_cli(["setup"])
@@ -89,14 +89,18 @@ class TestRegister(RegistryCase):
         self.assertIn("nothing registered", out)
 
     def test_siblings_in_the_shell_subtree_survive(self):
-        seed("Directory\\shell\\tyler-sibling", "Sibling verb", "echo %1")
+        from uuid import uuid4
+        name = f"tyler-sibling-{uuid4().hex}"
+        self.assertNotIn(name.casefold(),
+                         [key.casefold() for key in registry.subkeys("Directory\\shell")])
+        sibling = f"Directory\\shell\\{name}"
         try:
+            seed(sibling, "Sibling verb", "echo %1")
             run_cli(["setup"])
             run_cli(["setup", "--remove"])
-            self.assertEqual(registry.read("Directory\\shell\\tyler-sibling"),
-                             "Sibling verb")
+            self.assertEqual(registry.read(sibling), "Sibling verb")
         finally:
-            registry.delete("Directory\\shell\\tyler-sibling")
+            registry.delete(sibling)
 
 
 class TestCollision(RegistryCase):
@@ -119,7 +123,7 @@ class TestCollision(RegistryCase):
         self.assertIn(tyler_script(), command)
 
 
-class TestFlagHandling(unittest.TestCase):
+class TestFlagHandling(RegistryCase):
     def test_ignored_config_and_paths_are_reported_not_fatal(self):
         code, out = run_cli(["setup", "--config", "does-not-exist.yml", "C:\\Nope"])
         self.assertEqual(code, 0, out)

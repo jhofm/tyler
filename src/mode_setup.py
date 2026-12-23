@@ -156,7 +156,7 @@ def _occupied_by_other(registry: Registry, path: str):
     foreign too: tyler will not quietly complete a verb it did not create.
     """
     for key in _subtree(registry, path):
-        if key.rsplit("\\", 1)[-1] != MENU_NAME:
+        if key.rsplit("\\", 1)[-1].casefold() != MENU_NAME.casefold():
             continue
         command = registry.read(f"{key}\\command")
         if not _runs_tyler(command):
