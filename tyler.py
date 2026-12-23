@@ -6,6 +6,7 @@ loads the config and dispatches to the mode. Each mode is a module of its own:
 
     src/scan.py   probe media with ffprobe, write one cache file per top directory
     src/run.py    pick n weighted tiles, pack the work area, launch one window each
+    src/mode_setup.py  register / unregister tyler run in Explorer's folder menus
 
 Shared plumbing: src/config.py (config structure, defaults, validation),
 src/media.py (the tile model, media-path resolution), src/cache.py (cache naming and
@@ -38,6 +39,7 @@ from src.config import (
     resolve_workers,
     warn,
 )
+from src.mode_setup import setup
 from src.run import run
 from src.scan import scan
 
@@ -52,6 +54,18 @@ def main(argv: list) -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
     args = parse_args(argv)
+    # setup writes registry keys only: it needs neither a config nor media paths.
+    if args.mode == "setup":
+        ignored = [flag for flag, attr in (("--config", "config"), ("--refresh", "refresh"),
+                                          ("--tile-min", "tile_min"), ("--tile-max", "tile_max"),
+                                          ("--seed", "seed"), ("--workers", "workers"),
+                                          ("--dry-run", "dry_run"), ("--only", "only"))
+                   if getattr(args, attr)]
+        if args.paths:
+            ignored.append("path")
+        if ignored:
+            warn(f"setup needs no config or media paths; ignoring {', '.join(ignored)}")
+        return setup(remove=args.remove, verbose=args.verbose)
     targets = resolve_targets(args.paths)
     try:
         if args.config is None:
@@ -70,6 +84,8 @@ def main(argv: list) -> int:
         if args.mode == "scan":
             if args.dry_run:
                 warn("--dry-run is a run-mode flag; ignored by scan")
+            if args.remove:
+                warn("--remove is a setup-mode flag; ignored by scan")
             if args.tile_min is not None or args.tile_max is not None:
                 warn("--tile-min/--tile-max are run-mode flags; ignored by scan")
             if args.only:
@@ -77,6 +93,8 @@ def main(argv: list) -> int:
             return scan(cfg, args.refresh, args.verbose)
         if args.refresh and not targets:
             warn("--refresh is a scan-mode flag; run mode only reads caches")
+        if args.remove:
+            warn("--remove is a setup-mode flag; ignored by run")
         if args.tile_min is not None:
             cfg.layout.tile_min = args.tile_min
         if args.tile_max is not None:

@@ -22,6 +22,7 @@ the relevant section before changing behaviour, and keep it in sync.
 |`src/media.py`|`Rect`, `MediaItem`, `ratio_label`, `top_dirs`|
 |`src/cache.py`|cache naming, CSV rows, scan-dir lock|
 |`src/scan.py`|scan mode: crawl, parallel ffprobe, cache write|
+|`src/mode_setup.py`|setup mode: the HKCU shell verbs that put `tyler run` in Explorer's folder menus|
 |`src/run.py`|run mode: work area, pool, selection, rect validation, launch loop|
 |`src/exit_hook.py`|ESC (0x1B)/Q (0x51) stop hook; `KeyDispatch.stop` = mpv `quit` over IPC, fallback `renderer.terminate()`|
 |`src/mpv_ipc.py`|named-pipe JSON IPC client (`quit`, `keypress`, any command); pipe names carry the tyler pid and the tile's registry id, replies matched by `request_id`|
@@ -54,6 +55,9 @@ the relevant section before changing behaviour, and keep it in sync.
   signatures on a private `WinDLL` instance so they never leak into another
   module's callback type (a `WINFUNCTYPE` argtype breaks a `CFUNCTYPE` caller
   with `ArgumentError`).
+- **`RegDeleteKey` refuses a key that still has subkeys** (`ERROR_ACCESS_DENIED`,
+  measured on this machine): `mode_setup.Registry.delete` recurses into the children
+  first. Value deletion likewise needs a handle opened with `KEY_ALL_ACCESS`.
 - **`SetWindowPos(HWND_TOP)` is silently vetoed for background windows**: a move that
   would place a window above the current foreground window is ignored — and still
   returns True — unless that window is itself the foreground one, even when the

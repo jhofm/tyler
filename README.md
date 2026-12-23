@@ -70,8 +70,43 @@ Systems support is currently very limited.
 py tyler.py run Y:\media Z:\media  # scan the given folders, then start the tileset (easiest)
 py tyler.py scan                   # only scan for media, probe it and build/update the media caches
 py tyler.py run                    # run only with config settings ~/.tyler/config.yml
-
+py tyler.py setup                  # put "Tile with tyler" in the folder right-click menu
 ```
+
+---
+
+## Folder context menu
+
+`py tyler.py setup` registers `tyler run` as a shell verb for the current user — every key is
+under `HKEY_CURRENT_USER`, so no admin rights are needed:
+
+| Right-click on | Registry verb | Folder handed to tyler |
+|---|---|---|
+| a folder icon | `HKCU\Software\Classes\Directory\shell\tyler` | `%1` — the folder clicked |
+| the empty space inside a folder | `HKCU\Software\Classes\Directory\Background\shell\tyler` | `%V` — the folder being viewed |
+
+The command written is `"<python>" "<absolute tyler.py>" run "<%1|%V>"`, so the entry keeps
+working whatever folder Explorer is looking at. `py tyler.py setup --remove` deletes both verbs.
+If a key named `tyler` is already there and is not tyler's, setup refuses (exit 3) instead of
+overwriting it.
+
+### Windows 11: the verb lives under "Show more options"
+
+Registry verbs are legacy shell verbs, so the compact Windows 11 menu never shows them at the
+top level. A plain command line can never be promoted into the modern menu — Microsoft only
+enumerates packaged COM classes that implement `IExplorerCommand` there. So:
+
+- **Enable the classic menu once**: *Settings → Personalization → Context menu → Additional
+  options → Show more options*, then a normal right-click on a folder reaches
+  *Tile with tyler*.
+
+  <img src="./assets/win11_enable_classic_context_menu.png" alt="Settings > Personalization > Context menu: the Show more options toggle" width="495" />
+
+- Or skip the settings entirely: **Shift + right-click** (or select the folder and press
+  **Shift + F10**) opens the full classic menu directly.
+
+The verb is read when the menu is built, so it takes effect on the next right-click; if it is
+missing, restart File Explorer.
 
 ## How it works
 
@@ -133,7 +168,7 @@ flowchart LR
 ## Command line
 
 ```
-py tyler.py <mode> [path] [flags]     mode ∈ {scan, run}
+py tyler.py <mode> [path] [flags]     mode ∈ {scan, run, setup}
 ```
 
 | Flag | Mode | Meaning | Default |
@@ -146,6 +181,7 @@ py tyler.py <mode> [path] [flags]     mode ∈ {scan, run}
 | `--seed N` | run | seed the RNG for reproducible layouts | unseeded |
 | `--workers N` | scan (and the scan `run <path>` does) | concurrent ffprobe probes | config `scan.workers`, default `min(8, cores)` |
 | `--dry-run` | run | print layout and exact command lines, launch nothing | off |
+| `--remove` | setup | unregister the context-menu verbs instead of writing them | off |
 | `--verbose` | both | one line per file / per tile instead of the progress bar | off |
 | `--help` | – | usage | – |
 
@@ -211,11 +247,13 @@ src/media.py            the tile model (Rect, MediaItem) and media-path resoluti
 src/cache.py            cache naming and CSV rows
 src/scan.py             scan mode
 src/run.py              run mode: pool, tiles, layout, launch, relaunch loop
+src/mode_setup.py       setup mode: the HKCU shell verbs for Explorer's folder menus
 src/renderers/_mpv_base.py  shared launch/terminate and common flags for both mpv renderers
 src/renderers/mpv_video.py  one media file per tile
 src/renderers/mpv_slideshow.py  images of one aspect ratio as a playlist in a single tile
 src/layouts/pack.py     default layouter
 docs/tyler-spec.md      specification
+docs/subspecs/context_menu.md  setup mode: the verbs, the collision rule, --remove (§16)
 docs/mpv-reference.md   every mpv flag used by either mpv renderer, quoted from the manual
 tests/                  unittest suites (unit/, functional/), proofs, fixtures
 ```

@@ -1,0 +1,160 @@
+"""setup mode's verb logic against a stand-in registry (docs/tyler-spec.md §16).
+
+Nothing here touches the real registry: the collision rule, the verb layout, the
+placeholders and --remove are all exercised in memory.
+"""
+import os
+import sys
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))          # tests/unit
+ROOT = os.path.dirname(os.path.dirname(HERE))              # repo root
+sys.path.insert(0, ROOT)
+
+from src.mode_setup import (MENU_LABEL, MENU_NAME, Registry, TARGETS, entry_command,
+                            interpreter, setup, tyler_script)
+
+
+class FakeRegistry(Registry):
+    """{key: default value}; subkeys are derived from the keys present."""
+
+    def __init__(self, seed=None):
+        super().__init__()
+        self.values = dict(seed or {})
+
+    def read(self, path):
+        return self.values.get(path)
+
+    def write(self, path, data):
+        self.values[path] = data
+
+    def subkeys(self, path):
+        prefix = path + "\\"
+        return sorted({k[len(prefix):].split("\\")[0]
+                       for k in self.values if k.startswith(prefix)})
+
+    def delete(self, path):
+        if path not in self.values:
+            return False
+        for key in [k for k in self.values if k == path or k.startswith(path + "\\")]:
+            del self.values[key]
+        return True
+
+
+class DenyingRegistry(FakeRegistry):
+    """A registry whose writes fail like a permission error (winerror 5)."""
+
+    def write(self, path, data):
+        raise OSError(5, "access denied")
+
+
+def verb(reg, path):
+    """(label, command) of the verb at `path`, or (None, None) when absent."""
+    entry = f"{path}\\{MENU_NAME}"
+    return reg.read(entry), reg.read(f"{entry}\\command")
+
+
+class TestRegister(unittest.TestCase):
+    def test_both_targets_get_a_label_and_a_run_command(self):
+        reg = FakeRegistry()
+        self.assertEqual(setup(reg), 0)
+        for path, placeholder in TARGETS:
+            label, command = verb(reg, path)
+            self.assertEqual(label, MENU_LABEL)
+            self.assertIn('" run "', command)
+            self.assertEqual(command.split(" run ")[1], f'"{placeholder}"')
+
+    def test_paths_are_quoted_and_absolute(self):
+        reg = FakeRegistry()
+        setup(reg)
+        _, command = verb(reg, TARGETS[0][0])
+        self.assertTrue(command.startswith(f'"{interpreter()}" '))
+        self.assertTrue(f'"{tyler_script()}" run ' in command)
+        self.assertTrue(command.endswith('"%1"'))
+
+    def test_rerunning_on_its_own_verb_is_idempotent(self):
+        reg = FakeRegistry()
+        setup(reg)
+        before = verb(reg, "Directory\\Background\\shell")
+        self.assertEqual(setup(reg), 0)
+        self.assertEqual(verb(reg, "Directory\\Background\\shell"), before)
+        self.assertEqual(len(reg.subkeys("Directory\\Background\\shell")), 1)
+
+    def test_a_tyler_verb_from_an_old_path_is_refreshed(self):
+        reg = FakeRegistry({
+            "Directory\\shell\\tyler": "Tile with tyler",
+            "Directory\\shell\\tyler\\command":
+                '"C:\\Old\\python.exe" "C:\\Old\\tyler.py" run "%1"',
+        })
+        self.assertEqual(setup(reg), 0)
+        _, command = verb(reg, "Directory\\shell")
+        self.assertNotIn("C:\\Old\\", command)
+        self.assertIn('" run "', command)
+
+
+class TestCollision(unittest.TestCase):
+    def test_a_foreign_verb_named_tyler_is_not_overwritten(self):
+        reg = FakeRegistry({
+            "Directory\\shell\\tyler": "Open cmd here",
+            "Directory\\shell\\tyler\\command": "cmd.exe /c cd /d %1",
+        })
+        with self.assertRaises(SystemExit) as exit_:
+            setup(reg)
+        self.assertEqual(exit_.exception.code, 3)
+        self.assertEqual(verb(reg, "Directory\\shell"),
+                         ("Open cmd here", "cmd.exe /c cd /d %1"))
+        # the other target, which is free, is still untouched by the refused run
+        self.assertEqual(verb(reg, "Directory\\Background\\shell"), (None, None))
+
+    def test_a_tyler_key_with_no_command_subkey_is_foreign(self):
+        reg = FakeRegistry({"Directory\\Background\\shell\\tyler": "Some verb"})
+        with self.assertRaises(SystemExit) as exit_:
+            setup(reg)
+        self.assertEqual(exit_.exception.code, 3)
+        self.assertEqual(verb(reg, "Directory\\Background\\shell"), ("Some verb", None))
+
+    def test_a_tyler_verb_pointing_at_scan_mode_is_foreign(self):
+        reg = FakeRegistry({
+            "Directory\\shell\\tyler": "Tile with tyler",
+            "Directory\\shell\\tyler\\command":
+                f'"{interpreter()}" "{tyler_script()}" scan "%1"',
+        })
+        with self.assertRaises(SystemExit) as exit_:
+            setup(reg)
+        self.assertEqual(exit_.exception.code, 3)
+
+    def test_a_sibling_verb_survives(self):
+        reg = FakeRegistry({"Directory\\shell\\Other": "Other verb"})
+        setup(reg)
+        self.assertEqual(reg.read("Directory\\shell\\Other"), "Other verb")
+        self.assertEqual(set(reg.subkeys("Directory\\shell")), {MENU_NAME, "Other"})
+
+
+class TestRemove(unittest.TestCase):
+    def test_remove_deletes_only_tyler_verbs(self):
+        reg = FakeRegistry({"Directory\\shell\\Other": "Other verb"})
+        setup(reg)
+        self.assertEqual(setup(reg, remove=True), 0)
+        for path, _ in TARGETS:
+            self.assertEqual(verb(reg, path), (None, None))
+        self.assertEqual(reg.subkeys("Directory\\shell"), ["Other"])
+
+    def test_remove_of_absent_verbs_is_not_an_error(self):
+        self.assertEqual(setup(FakeRegistry(), remove=True), 0)
+
+    def test_a_write_failure_is_exit_5(self):
+        with self.assertRaises(SystemExit) as exit_:
+            setup(DenyingRegistry())
+        self.assertEqual(exit_.exception.code, 5)
+
+
+class TestCommandShape(unittest.TestCase):
+    def test_entry_command_quotes_both_paths(self):
+        command = entry_command(r"C:\Program Files\Python\python.exe",
+                                r"C:\My Tyler\tyler.py", "%1")
+        self.assertEqual(command,
+                         f'"C:\\Program Files\\Python\\python.exe" '
+                         f'"C:\\My Tyler\\tyler.py" run "%1"')
+
+    def test_the_two_targets_use_the_placeholders_explorer_documents(self):
+        self.assertEqual({p for _, p in TARGETS}, {"%1", "%V"})
