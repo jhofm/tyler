@@ -494,7 +494,7 @@ class TestDispatch(unittest.TestCase):
                       "a handed-off tile lost its instance before the shutdown")
 
     def test_stop_all_with_a_past_deadline_terminates_without_attempts(self):
-        # run.py measures the shutdown deadline from the stop request, so a
+        # mode_run.py measures the shutdown deadline from the stop request, so a
         # shutdown that runs after that window (a retirement that outlived
         # the press) starts no attempt at all: the past-deadline termination
         # fan-out stops every survivor, and a worker that never got to run

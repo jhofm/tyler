@@ -1,4 +1,4 @@
-"""Unit tests for the cross-cache invalidation in src/scan.py (§9d).
+"""Unit tests for the cross-cache invalidation in src/mode_scan.py (§9d).
 
 A failed probe must drop its row from every *other* cache whose root contains
 the path, and one batch of failures must walk the cache directory once and
@@ -16,7 +16,7 @@ sys.path.insert(0, ROOT)
 
 from src.cache import cache_file, read_cache, write_cache
 from src.media import MediaItem
-from src.scan import _invalidate_other_copies, _write_cache_atomic
+from src.mode_scan import _invalidate_other_copies, _write_cache_atomic
 
 
 def item(rel):
@@ -59,7 +59,7 @@ class TestInvalidateOtherCopies(unittest.TestCase):
             calls.append(path)
             return real(path, *args, **kwargs)
 
-        with patch("src.scan._write_cache_atomic", side_effect=counting):
+        with patch("src.mode_scan._write_cache_atomic", side_effect=counting):
             _invalidate_other_copies(self.cache_dir, current, failed)
         return calls
 

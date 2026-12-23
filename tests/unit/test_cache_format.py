@@ -21,7 +21,7 @@ sys.path.insert(0, ROOT)
 
 from src.cache import (STEM_MAX, cache_file, cache_file_name, cache_root,
                        format_row, normalize, parse_row, read_cache, write_cache)
-from src.scan import _write_cache_atomic
+from src.mode_scan import _write_cache_atomic
 from src.media import MediaItem, path_key
 
 
@@ -85,7 +85,7 @@ class TestDuplicateSpellingsCollapse(unittest.TestCase):
 
     def test_load_pool_yields_one_item(self):
         from src.config import Config, LayoutConfig, RendererConfig, ScanConfig
-        from src.run import load_pool
+        from src.mode_run import load_pool
 
         class StubRenderer:
             def claims(self, item):
@@ -242,7 +242,7 @@ class TestAtomicCacheWrites(unittest.TestCase):
                 temp_dirs.append(made)
                 return made
 
-            with patch("src.scan.tempfile.mkdtemp", fake_mkdtemp):
+            with patch("src.mode_scan.tempfile.mkdtemp", fake_mkdtemp):
                 _write_cache_atomic(path, "C:\\root", ["a.png", "b.png"], entries)
                 _write_cache_atomic(path, "C:\\root", ["b.png", "a.png"], entries)
 
@@ -265,8 +265,8 @@ class TestAtomicCacheWrites(unittest.TestCase):
             def fake_write_cache(*args, **kwargs):
                 raise OSError("write failed")
 
-            with patch("src.scan.tempfile.mkdtemp", fake_mkdtemp), \
-                 patch("src.scan.write_cache", fake_write_cache):
+            with patch("src.mode_scan.tempfile.mkdtemp", fake_mkdtemp), \
+                 patch("src.mode_scan.write_cache", fake_write_cache):
                 with self.assertRaises(OSError):
                     _write_cache_atomic(path, "C:\\root", ["a.png"], {})
 
@@ -303,7 +303,7 @@ class TestAtomicCacheWrites(unittest.TestCase):
             path = os.path.join(d, "x.cache")
             holder = open(path, "x")  # create the destination and hold it
             try:
-                with patch("src.scan.PUBLISH_RETRY_SECONDS", 0.3):
+                with patch("src.mode_scan.PUBLISH_RETRY_SECONDS", 0.3):
                     started = time.monotonic()
                     with self.assertRaises(PermissionError):
                         _write_cache_atomic(path, "C:\\root", ["a.png"],
@@ -322,8 +322,8 @@ class TestAtomicCacheWrites(unittest.TestCase):
             def refuse(src, dst):
                 raise OSError("not a sharing violation")
 
-            with patch("src.scan.PUBLISH_RETRY_SECONDS", 2.0), \
-                 patch("src.scan.os.replace", side_effect=refuse):
+            with patch("src.mode_scan.PUBLISH_RETRY_SECONDS", 2.0), \
+                 patch("src.mode_scan.os.replace", side_effect=refuse):
                 started = time.monotonic()
                 with self.assertRaises(OSError):
                     _write_cache_atomic(path, "C:\\root", ["a.png"], {})
@@ -359,7 +359,7 @@ class TestCacheNaming(unittest.TestCase):
         self.assertEqual(len(root), 223)
         name = cache_file_name(cache_file("cache", root))
         self.assertLessEqual(len(name), 255)
-        # scan.py writes through `<name>.tmp`, so that name has to fit as well.
+        # mode_scan.py writes through `<name>.tmp`, so that name has to fit as well.
         self.assertLessEqual(len(name) + len(".tmp"), 255)
         self.assertRegex(name, r"^[a-z0-9_]{1,%d}_[0-9a-f]{32}__media\.cache$" % STEM_MAX)
 

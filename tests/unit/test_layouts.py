@@ -15,7 +15,7 @@ from src.config import Config, LayoutConfig, RendererConfig, ScanConfig
 from src.layouts import pack
 from src.layouts.pack import Layout, MIN_WINDOW_WIDTH, MIN_WINDOW_HEIGHT
 from src.media import MediaItem, Rect
-from src.run import strict_aspect_pass, validate_rects
+from src.mode_run import strict_aspect_pass, validate_rects
 
 EXIT_NOTHING = 3
 

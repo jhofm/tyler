@@ -20,7 +20,7 @@ from src.config import Config, LayoutConfig, RendererConfig, ScanConfig
 from src.exit_hook import KeyDispatch
 from src.layouts import pack
 from src.media import MediaItem
-from src.run import run
+from src.mode_run import run
 
 
 class FakeProc:
@@ -172,11 +172,11 @@ class StartupCleanupTests(unittest.TestCase):
         return cfg, fake_load_plugin
 
     def run_with_fake_renderer(self, cfg, fake_load_plugin):
-        with patch.object(sys.modules["src.run"], "load_plugin", fake_load_plugin), \
-             patch.object(sys.modules["src.run"], "work_area", lambda: (1000, 1000, 0, 0)), \
-             patch.object(sys.modules["src.run"], "require_on_path", lambda *args: "fake-mpv"), \
-             patch.object(sys.modules["src.run"].time, "sleep", lambda *args: None), \
-             patch.object(sys.modules["src.run"], "KeyboardHook", FakeHook):
+        with patch.object(sys.modules["src.mode_run"], "load_plugin", fake_load_plugin), \
+             patch.object(sys.modules["src.mode_run"], "work_area", lambda: (1000, 1000, 0, 0)), \
+             patch.object(sys.modules["src.mode_run"], "require_on_path", lambda *args: "fake-mpv"), \
+             patch.object(sys.modules["src.mode_run"].time, "sleep", lambda *args: None), \
+             patch.object(sys.modules["src.mode_run"], "KeyboardHook", FakeHook):
             return run(cfg, dry_run=False, verbose=False, seed=1)
 
     def test_failed_startup_launch_stops_earlier_tiles(self):
@@ -201,7 +201,7 @@ class StartupCleanupTests(unittest.TestCase):
         def patched_signal(signum, handler):
             renderer.signal_handler = handler
 
-        with patch.object(sys.modules["src.run"].signal, "signal", patched_signal):
+        with patch.object(sys.modules["src.mode_run"].signal, "signal", patched_signal):
             code = self.run_with_fake_renderer(cfg, fake_load_plugin)
 
         self.assertEqual(code, 0)
@@ -218,7 +218,7 @@ class StartupCleanupTests(unittest.TestCase):
         def patched_signal(signum, handler):
             renderer.signal_handler = handler
 
-        with patch.object(sys.modules["src.run"].signal, "signal", patched_signal):
+        with patch.object(sys.modules["src.mode_run"].signal, "signal", patched_signal):
             code = self.run_with_fake_renderer(cfg, fake_load_plugin)
 
         self.assertEqual(code, 0)
@@ -236,7 +236,7 @@ class StartupCleanupTests(unittest.TestCase):
         def patched_signal(signum, handler):
             renderer.signal_handler = handler
 
-        with patch.object(sys.modules["src.run"].signal, "signal", patched_signal):
+        with patch.object(sys.modules["src.mode_run"].signal, "signal", patched_signal):
             code = self.run_with_fake_renderer(cfg, fake_load_plugin)
 
         self.assertEqual(code, 0)
@@ -260,13 +260,13 @@ class StartupCleanupTests(unittest.TestCase):
             renderer.signal_handler = handler
             return real_signal(signum, handler)
 
-        with patch.object(sys.modules["src.run"], "load_plugin", fake_load_plugin), \
-             patch.object(sys.modules["src.run"], "work_area", lambda: (1000, 1000, 0, 0)), \
-             patch.object(sys.modules["src.run"], "require_on_path", lambda *args: "fake-mpv"), \
-             patch.object(sys.modules["src.run"].time, "sleep", lambda *args: None), \
-             patch.object(sys.modules["src.run"], "KeyboardHook", FakeHook), \
-             patch.object(sys.modules["src.run"], "KeyDispatch", CloseRaisingDispatch), \
-             patch.object(sys.modules["src.run"].signal, "signal", spy_signal):
+        with patch.object(sys.modules["src.mode_run"], "load_plugin", fake_load_plugin), \
+             patch.object(sys.modules["src.mode_run"], "work_area", lambda: (1000, 1000, 0, 0)), \
+             patch.object(sys.modules["src.mode_run"], "require_on_path", lambda *args: "fake-mpv"), \
+             patch.object(sys.modules["src.mode_run"].time, "sleep", lambda *args: None), \
+             patch.object(sys.modules["src.mode_run"], "KeyboardHook", FakeHook), \
+             patch.object(sys.modules["src.mode_run"], "KeyDispatch", CloseRaisingDispatch), \
+             patch.object(sys.modules["src.mode_run"].signal, "signal", spy_signal):
             with self.assertRaises(RuntimeError):
                 run(cfg, dry_run=False, verbose=False, seed=1)
 
@@ -286,7 +286,7 @@ class StartupCleanupTests(unittest.TestCase):
             return signal.getsignal(signum)
 
         original = signal.getsignal(signal.SIGINT)
-        with patch.object(sys.modules["src.run"].signal, "signal", patched_signal):
+        with patch.object(sys.modules["src.mode_run"].signal, "signal", patched_signal):
             with self.assertRaises(SystemExit):
                 self.run_with_fake_renderer(cfg, fake_load_plugin)
 

@@ -1,4 +1,4 @@
-"""Unit tests for the ffprobe JSON parsing in src/scan.py (docs/tyler-spec.md §9c).
+"""Unit tests for the ffprobe JSON parsing in src/mode_scan.py (docs/tyler-spec.md §9c).
 
 The display-dimension corrections (sample aspect ratio, rotation) are checked
 against crafted ffprobe JSON: the ffmpeg on this machine drops rotation metadata
@@ -15,7 +15,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))          # tests/unit
 ROOT = os.path.dirname(os.path.dirname(HERE))              # repo root
 sys.path.insert(0, ROOT)
 
-from src.scan import _parse_probe
+from src.mode_scan import _parse_probe
 
 
 def video(**extra):
@@ -140,7 +140,7 @@ class TestProbeBatchProgress(unittest.TestCase):
     """
 
     def test_serial_probing_reports_progress(self):
-        import src.scan as scan_module
+        import src.mode_scan as scan_module
         calls = []
 
         def fake_probe(ffprobe, path):

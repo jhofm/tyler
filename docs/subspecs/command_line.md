@@ -1,7 +1,7 @@
 ## 4. Command line
 
 ```
-py tyler.py <mode> [path...] [flags]     mode ∈ {scan, run}
+py tyler.py <mode> [path...] [flags]     mode ∈ {scan, run, setup}
 ```
 
 | Flag | Mode | Meaning | Default | Invalid value → |
@@ -14,6 +14,7 @@ py tyler.py <mode> [path...] [flags]     mode ∈ {scan, run}
 | `--seed N` | run | `random.seed(N)` for reproducible layouts | unseeded | not an int → exit 1 |
 | `--workers N` | scan, and the implicit scan of `run <path>` | Concurrent ffprobe probes | config `scan.workers` (§6c) | not an int, or < 1 → exit 1 |
 | `--dry-run` | run | Print layout and exact command lines, launch nothing, exit 0 | off | – |
+| `--remove` | setup | Unregister the folder context-menu entries instead of registering them (§16d) | off | – |
 | `--only NAME` | run | Tile only the named renderer type(s); repeatable, `-` and `_` interchangeable (§6) | every renderer in the config | name is not a plugin in `src/renderers/`, or matches none of the config's renderers → exit 1 |
 | `--verbose` | both | One line per file / per tile instead of the progress line | off | – |
 | `--help` | – | Usage and the flag table above, exit 0 | – | – |
@@ -36,6 +37,12 @@ Validation rules, applied in this order:
    plugin but matches none of the config's `renderers` is also exit 1. In `scan` mode `--only` does
    nothing and warns.
 5. After defaults are resolved from config: `tile-min > tile-max` → exit 1.
+
+`setup` reads no config and takes no media paths: `--config`, `path` and every scan/run flag
+given with it are ignored with a warning (§16) — but only when their values are valid. Rule 4
+and argparse validate flag values in every mode before the mode dispatch, so `setup --workers 0`
+or `setup --only nobody` is exit 1 (§5) exactly as in scan and run: setup ignores well-formed
+flags, never a bad value.
 
 ### 4a. What `path` does
 
