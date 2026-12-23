@@ -12,7 +12,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))           # tests/proofs
 ROOT = os.path.dirname(os.path.dirname(HERE))               # repo root
 sys.path.insert(0, ROOT)
 
-import src.run as run_mode
+import src.mode_run as run_mode
 from src.config import load_config
 from src.media import top_dirs
 

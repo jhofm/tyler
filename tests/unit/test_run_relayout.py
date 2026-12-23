@@ -22,7 +22,7 @@ sys.path.insert(0, ROOT)
 
 from src.media import Rect
 
-import src.run as run_mode
+import src.mode_run as run_mode
 
 # The Win32-facing helpers the relayout paths call; stubbed per test, restored
 # after, so no case depends on the desktop it runs on.

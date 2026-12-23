@@ -33,7 +33,9 @@ def build_parser() -> argparse.ArgumentParser:
         prog="tyler.py",
         description="Fill the primary monitor's work area with looping media tiles.",
     )
-    p.add_argument("mode", choices=["scan", "run"], help="scan: build caches, run: display tiles")
+    p.add_argument("mode", choices=["scan", "run", "setup"],
+                   help="scan: build caches, run: display tiles, "
+                        "setup: register/unregister the folder context menu entry")
     p.add_argument(
         "paths", nargs="*", metavar="path",
         help="media directories (or files in them) to use instead of the config's "
@@ -50,6 +52,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--workers", type=int, default=None,
                    help="scan: how many ffprobe probes to run at once")
     p.add_argument("--dry-run", action="store_true", help="run: print layout and commands, launch nothing")
+    p.add_argument("--remove", action="store_true",
+                   help="setup: unregister the context-menu entries instead of registering them")
     p.add_argument("--only", action="append", default=None, metavar="RENDERER",
                    help="run: tile only these renderer types, repeatable "
                         "(e.g. mpv-video, mpv-slideshow)")

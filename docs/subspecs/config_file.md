@@ -3,7 +3,7 @@
 Default path: `~/.tyler/config.yml` (`~` = user home; either separator works). All config
 parsing, defaults and validation live in `src/config.py`. `tyler.py` is only the entry
 point: it parses the command line (`src/cli.py`), loads the config and dispatches to
-`scan()` in `src/scan.py` or `run()` in `src/run.py`.
+`scan()` in `src/mode_scan.py` or `run()` in `src/mode_run.py`.
 
 Keys are **grouped by subject**, so each renderer carries its own options instead of a
 flat global list:

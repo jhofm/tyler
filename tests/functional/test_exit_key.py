@@ -1,7 +1,7 @@
 """Functional suite: the exit key closes every tile through the keyboard hook
 (docs/tyler-spec.md §12a, §15).
 
-Each case runs `src/run.run` with the real mpv renderers in **its own process**
+Each case runs `src/mode_run.run` with the real mpv renderers in **its own process**
 (`tests/functional/tile_driver.py`). A join timeout inside the same process is not
 enough: if the hook misses the stop key the main thread is still inside the launch
 loop and teardown never runs, so the parent enforces the wall clock and stops the

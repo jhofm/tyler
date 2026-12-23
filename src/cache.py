@@ -23,7 +23,7 @@ from src.media import MediaItem, path_key
 DIMS_RE = re.compile(r"^(\d+)x(\d+)$")
 CACHE_FIELDS = 5
 # NTFS accepts 255 characters in a path component. A cache file's basename is
-# `<stem>_<md5>__media.cache`, and scan.py writes it through `<basename>.tmp`, so
+# `<stem>_<md5>__media.cache`, and mode_scan.py writes it through `<basename>.tmp`, so
 # the stem has to leave room for the temp suffix (4), the digest (32), the
 # separator (1) and the suffix (13): 255 - 4 - 32 - 1 - 13 = 205.
 STEM_MAX = 205
@@ -82,7 +82,7 @@ LOCK_CONTENTION_ERRNOS = frozenset({errno.EACCES, errno.EDEADLOCK})
 def cache_dir_lock(cache_dir: str):
     """Exclusive lock on a cache directory, held across a whole scan (§9a).
 
-    Every cache write in scan.py — the ordinary publish of a top directory's
+    Every cache write in mode_scan.py — the ordinary publish of a top directory's
     cache and the invalidation of overlapping copies (§9d) — happens under
     this lock, so a concurrent scan can never read a cache and then replace
     it with a snapshot that discards rows the other scan just published.

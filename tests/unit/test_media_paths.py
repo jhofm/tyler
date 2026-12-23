@@ -17,7 +17,7 @@ sys.path.insert(0, ROOT)
 from src.cache import cache_file, write_cache
 from src.config import Config, LayoutConfig, RendererConfig, ScanConfig
 from src.media import MediaItem, path_key, top_dirs
-from src.run import load_pool
+from src.mode_run import load_pool
 
 
 class TestPathKey(unittest.TestCase):
