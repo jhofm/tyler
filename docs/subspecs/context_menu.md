@@ -24,7 +24,7 @@ Every key is under **HKCU**, so setup needs no elevation and affects only the cu
 
 ### 16c. Name collisions
 
-If a key named `tyler` already exists in either `shell` subtree, setup **refuses** to overwrite it: exit 3 (§5) naming the key and its current command. A verb counts as tyler's when its command contains `tyler.py` and ` run `; anything else (including a `tyler` key with no `command` subkey) is foreign. Re-running setup on an entry that is already tyler's is idempotent — the label and command are refreshed, which is how a moved checkout is fixed.
+If a key named `tyler` already exists in either `shell` subtree, setup **refuses** to overwrite it: exit 3 (§5) naming the key and its current command. A verb counts as tyler's when its command contains `tyler.py` and ` run `, **or** when it carries tyler's exact label (`Tile with tyler`) with no `command` subkey — a half-written registration, which setup completes instead of refusing. Anything else is foreign, including tyler's label paired with a command that is not tyler's run command (a renamed third-party verb stays untouched). Re-running setup on an entry that is already tyler's is idempotent — the label and command are refreshed, which is how a moved checkout is fixed.
 
 ### 16d. `--remove`
 

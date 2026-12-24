@@ -113,6 +113,29 @@ class TestCollision(unittest.TestCase):
         self.assertEqual(exit_.exception.code, 3)
         self.assertEqual(verb(reg, "Directory\\Background\\shell"), ("Some verb", None))
 
+    def test_tyler_label_without_command_is_a_half_written_registration(self):
+        # tyler's exact label with no command subkey: setup completes it rather
+        # than refusing (§16c)
+        reg = FakeRegistry({"Directory\\Background\\shell\\tyler": MENU_LABEL})
+        self.assertEqual(setup(reg), 0)
+        label, command = verb(reg, "Directory\\Background\\shell")
+        self.assertEqual(label, MENU_LABEL)
+        self.assertIn(f'"{tyler_script()}" run ', command)
+        self.assertTrue(command.endswith(r'run "%V\."'))
+
+    def test_tyler_label_with_a_foreign_command_is_still_foreign(self):
+        # the label rule only covers a *missing* command: tyler's label paired
+        # with someone else's command is a renamed third-party verb
+        reg = FakeRegistry({
+            "Directory\\shell\\tyler": MENU_LABEL,
+            "Directory\\shell\\tyler\\command": "cmd.exe /c cd /d %1",
+        })
+        with self.assertRaises(SystemExit) as exit_:
+            setup(reg)
+        self.assertEqual(exit_.exception.code, 3)
+        _, command = verb(reg, "Directory\\shell")
+        self.assertEqual(command, "cmd.exe /c cd /d %1")
+
     def test_a_tyler_verb_pointing_at_scan_mode_is_foreign(self):
         reg = FakeRegistry({
             "Directory\\shell\\tyler": "Tile with tyler",

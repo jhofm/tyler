@@ -159,15 +159,21 @@ def _occupied_by_other(registry: Registry, path: str):
     """Keys under `path` named tyler that are not tyler's (spec §16c).
 
     The whole subtree is scanned, so a verb is found wherever it lives - not only
-    where tyler would have written it. A verb with no command subkey counts as
-    foreign too: tyler will not quietly complete a verb it did not create.
+    where tyler would have written it. A `tyler` key counts as tyler's own when
+    its command runs this checkout, or when it carries tyler's exact label with
+    no command subkey: a half-written registration, which setup completes rather
+    than refuses. Anything else is foreign, including tyler's label paired with
+    a command that is not tyler's run command.
     """
     for key in _subtree(registry, path):
         if key.rsplit("\\", 1)[-1].casefold() != MENU_NAME.casefold():
             continue
         command = registry.read(f"{key}\\command")
-        if not _runs_tyler(command):
-            yield key, command
+        if _runs_tyler(command):
+            continue
+        if command is None and registry.read(key) == MENU_LABEL:
+            continue  # half-written tyler registration: refreshed by the write below
+        yield key, command
 
 
 def setup(registry: Registry | None = None, remove: bool = False, verbose: bool = False) -> int:

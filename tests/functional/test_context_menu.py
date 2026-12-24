@@ -1,16 +1,20 @@
 r"""Functional suite: setup mode against the real HKCU registry (§16).
 
 Only `HKCU\Software\Classes\Directory\shell\tyler` and
-`HKCU\Software\Classes\Directory\Background\shell\tyler` are written, and every
-case restores whatever it found there, so the suite is safe to re-run and leaves
-the user's own registration (or absence of one) exactly as it was.
+`HKCU\Software\Classes\Directory\Background\shell\tyler` are written. Every case
+snapshots the whole `tyler` subtree before deleting it — every value with its
+exact type, the default value included, plus all subkeys recursively — and
+recreates it verbatim afterwards, so the user's own registration (or absence of
+one) survives the suite exactly as it was.
 """
 import os
 import unittest
+import winreg
 
 from .support import MEDIA, TCT, rel, run_cli, write_config
 
-from src.mode_setup import MENU_NAME, Registry, TARGETS, tyler_script
+from src.mode_setup import (FILE_NOT_FOUND, MENU_LABEL, MENU_NAME, Registry,
+                            TARGETS, tyler_script)
 
 registry = Registry()
 PATHS = [path for path, _ in TARGETS]
@@ -33,21 +37,66 @@ def seed(path, label, command):
     registry.write(f"{path}\\command", command)
 
 
+def snapshot(path):
+    """The whole subtree under `path`, or None when it is absent.
+
+    {key: (values, subkeys)} where values is [(name, data, type)] — EnumValue
+    reports the default value under the empty name — and subkeys lists the
+    immediate subkey names. Named values (Icon, MUIVerb, …), their exact types
+    and any nested subkeys are all captured, so restoring never loses a
+    customization the suite did not create.
+    """
+    try:
+        with registry.open(path, winreg.KEY_READ) as key:
+            values, subs = [], []
+            i = 0
+            while True:
+                try:
+                    values.append(winreg.EnumValue(key, i))
+                except OSError:
+                    break
+                i += 1
+            i = 0
+            while True:
+                try:
+                    subs.append(winreg.EnumKey(key, i))
+                except OSError:
+                    break
+                i += 1
+    except OSError as exc:
+        if exc.winerror == FILE_NOT_FOUND:
+            return None
+        raise
+    tree = {path: (values, subs)}
+    for sub in subs:
+        tree.update(snapshot(f"{path}\\{sub}"))
+    return tree
+
+
+def restore(path, tree):
+    """Delete whatever is under `path` now and recreate `tree` verbatim."""
+    registry.delete(path)
+    if tree is None:
+        return
+    values, subs = tree[path]
+    with winreg.CreateKey(registry.root, registry.full_path(path)) as key:
+        for name, data, typ in values:
+            winreg.SetValueEx(key, name, 0, typ, data)
+    for sub in subs:
+        restore(f"{path}\\{sub}", tree)
+
+
 class RegistryCase(unittest.TestCase):
-    """Every case starts from a clean `tyler` verb and restores what it found."""
+    """Every case starts from a clean `tyler` verb and restores the whole subtree."""
 
     def setUp(self):
-        self.saved = {path: verb(path) for path in PATHS}
+        self.saved = {path: snapshot(f"{path}\\{MENU_NAME}") for path in PATHS}
         for path in PATHS:
             registry.delete(f"{path}\\{MENU_NAME}")
 
     def tearDown(self):
-        for path, (label, command) in self.saved.items():
-            registry.delete(f"{path}\\{MENU_NAME}")
-            if label is not None:
-                registry.write(f"{path}\\{MENU_NAME}", label)
-            if command is not None:
-                registry.write(f"{path}\\{MENU_NAME}\\command", command)
+        for path, tree in self.saved.items():
+            restore(f"{path}\\{MENU_NAME}", tree)
 
 
 class TestRegister(RegistryCase):
@@ -121,6 +170,89 @@ class TestCollision(RegistryCase):
         self.assertEqual(code, 0, out)
         _, command = verb("Directory\\Background\\shell")
         self.assertIn(tyler_script(), command)
+
+    def test_a_half_written_tyler_verb_is_completed_not_refused(self):
+        # tyler's exact label with no command subkey: setup completes the
+        # registration instead of refusing it (§16c)
+        registry.write("Directory\\shell\\tyler", MENU_LABEL)
+        code, out = run_cli(["setup"])
+        self.assertEqual(code, 0, out)
+        label, command = verb("Directory\\shell")
+        self.assertEqual(label, MENU_LABEL)
+        self.assertIn(tyler_script(), command)
+        self.assertIn('" run "', command)
+        # both targets end up registered, the other one from scratch
+        self.assertEqual(verb("Directory\\Background\\shell")[0], MENU_LABEL)
+
+
+class TestRestoreCompleteness(unittest.TestCase):
+    """snapshot/restore round-trips a customised verb without losing anything."""
+
+    def test_round_trip_keeps_values_types_and_subkeys(self):
+        from uuid import uuid4
+        path = f"Directory\\shell\\tyler-probe-{uuid4().hex}"
+        try:
+            with winreg.CreateKey(registry.root, registry.full_path(path)) as key:
+                winreg.SetValueEx(key, "", 0, winreg.REG_SZ, "My verb")
+                winreg.SetValueEx(key, "Icon", 0, winreg.REG_SZ, "C:\\icons\\t.ico")
+                winreg.SetValueEx(key, "Position", 0, winreg.REG_DWORD, 3)
+                winreg.SetValueEx(key, "Flags", 0, winreg.REG_MULTI_SZ, ["a", "b"])
+                winreg.SetValueEx(key, "Cmd", 0, winreg.REG_EXPAND_SZ, "%SystemRoot%\\x")
+            with winreg.CreateKey(registry.root,
+                                  registry.full_path(f"{path}\\command")) as key:
+                winreg.SetValueEx(key, "", 0, winreg.REG_SZ, "run %1")
+                winreg.SetValueEx(key, "Slot", 0, winreg.REG_DWORD, 9)
+            tree = snapshot(path)
+            self.assertIsNotNone(tree)
+            registry.delete(path)
+            self.assertIsNone(snapshot(path))
+            restore(path, tree)
+            self.assertEqual(snapshot(path), tree)
+            with registry.open(path, winreg.KEY_READ) as key:
+                self.assertEqual(winreg.QueryValueEx(key, "Position"),
+                                 (3, winreg.REG_DWORD))
+                self.assertEqual(winreg.QueryValueEx(key, "Flags"),
+                                 (["a", "b"], winreg.REG_MULTI_SZ))
+                self.assertEqual(winreg.QueryValueEx(key, "Cmd"),
+                                 ("%SystemRoot%\\x", winreg.REG_EXPAND_SZ))
+            with registry.open(f"{path}\\command", winreg.KEY_READ) as key:
+                self.assertEqual(winreg.QueryValueEx(key, "Slot"),
+                                 (9, winreg.REG_DWORD))
+        finally:
+            restore(path, None)
+
+    def test_absent_key_snapshots_as_none_and_restores_as_absent(self):
+        from uuid import uuid4
+        path = f"Directory\\shell\\tyler-probe-{uuid4().hex}"
+        self.assertIsNone(snapshot(path))
+        restore(path, None)  # deleting what was never there must not raise
+        self.assertIsNone(snapshot(path))
+
+
+class TestRefusedRunLeavesCustomisation(RegistryCase):
+    """A refused setup writes nothing, so a user's customised verb survives whole."""
+
+    def test_named_values_types_and_subkeys_survive_a_refused_run(self):
+        seed("Directory\\shell\\tyler", "Open cmd here", "cmd.exe /c cd /d %1")
+        with winreg.CreateKey(registry.root,
+                              registry.full_path("Directory\\shell\\tyler")) as key:
+            winreg.SetValueEx(key, "Icon", 0, winreg.REG_SZ, "C:\\icons\\cmd.ico")
+            winreg.SetValueEx(key, "Position", 0, winreg.REG_DWORD, 5)
+        with winreg.CreateKey(registry.root,
+                              registry.full_path("Directory\\shell\\tyler\\extra")) as key:
+            winreg.SetValueEx(key, "Note", 0, winreg.REG_SZ, "keep me")
+        code, out = run_cli(["setup"])
+        self.assertEqual(code, 3, out)
+        with registry.open("Directory\\shell\\tyler", winreg.KEY_READ) as key:
+            self.assertEqual(winreg.QueryValueEx(key, ""),
+                             ("Open cmd here", winreg.REG_SZ))
+            self.assertEqual(winreg.QueryValueEx(key, "Icon"),
+                             ("C:\\icons\\cmd.ico", winreg.REG_SZ))
+            self.assertEqual(winreg.QueryValueEx(key, "Position"),
+                             (5, winreg.REG_DWORD))
+        with registry.open("Directory\\shell\\tyler\\extra", winreg.KEY_READ) as key:
+            self.assertEqual(winreg.QueryValueEx(key, "Note"),
+                             ("keep me", winreg.REG_SZ))
 
 
 class TestFlagHandling(RegistryCase):
