@@ -1,7 +1,9 @@
 """setup mode's verb logic against a stand-in registry (docs/tyler-spec.md §16).
 
 Nothing here touches the real registry: the collision rule, the verb layout, the
-placeholders and --remove are all exercised in memory.
+placeholders and --remove are all exercised in memory, and the SendTo shortcut
+writer is stood in for the same way, so no case spawns powershell or writes to
+the real SendTo folder.
 """
 import os
 import sys
@@ -11,6 +13,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))          # tests/unit
 ROOT = os.path.dirname(os.path.dirname(HERE))              # repo root
 sys.path.insert(0, ROOT)
 
+import src.mode_setup as mode_setup
 from src.mode_setup import (MENU_LABEL, MENU_NAME, Registry, TARGETS, entry_command,
                             interpreter, setup, tyler_script)
 
@@ -46,6 +49,41 @@ class DenyingRegistry(FakeRegistry):
 
     def write(self, path, data):
         raise OSError(5, "access denied")
+
+
+class FakeSendTo:
+    """Stands in for the SendTo shortcut writer; `files` is its store."""
+
+    def __init__(self):
+        self.files = {}
+        self.created = []
+        self.deleted = []
+        self.deny = False
+
+    def create(self, path, target, arguments, workdir, description):
+        self.created.append(path)
+        if self.deny:
+            raise OSError(5, "access denied")
+        self.files[path] = (target, arguments, workdir, description)
+
+    def delete(self, path):
+        self.deleted.append(path)
+        return self.files.pop(path, None) is not None
+
+
+SENDTO = FakeSendTo()
+_REAL_CREATE = mode_setup.create_sendto_shortcut
+_REAL_DELETE = mode_setup.delete_sendto_shortcut
+
+
+def setUpModule():
+    mode_setup.create_sendto_shortcut = SENDTO.create
+    mode_setup.delete_sendto_shortcut = SENDTO.delete
+
+
+def tearDownModule():
+    mode_setup.create_sendto_shortcut = _REAL_CREATE
+    mode_setup.delete_sendto_shortcut = _REAL_DELETE
 
 
 def verb(reg, path):
@@ -189,3 +227,45 @@ class TestCommandShape(unittest.TestCase):
 
     def test_the_two_targets_use_the_placeholders_explorer_documents(self):
         self.assertEqual({p for _, p in TARGETS}, {"%1", "%V"})
+
+
+class TestSendTo(unittest.TestCase):
+    def setUp(self):
+        SENDTO.files.clear()
+        SENDTO.created.clear()
+        SENDTO.deleted.clear()
+        SENDTO.deny = False
+
+    def test_setup_registers_a_sendto_shortcut_for_the_selection(self):
+        reg = FakeRegistry()
+        self.assertEqual(setup(reg), 0)
+        path = mode_setup.sendto_shortcut_path()
+        self.assertEqual(SENDTO.created, [path])
+        target, arguments, workdir, _ = SENDTO.files[path]
+        self.assertEqual(target, interpreter())
+        self.assertEqual(arguments, f'"{tyler_script()}" run')
+        self.assertEqual(workdir, os.path.dirname(tyler_script()))
+
+    def test_a_second_run_refreshes_the_shortcut(self):
+        reg = FakeRegistry()
+        setup(reg)
+        setup(reg)
+        self.assertEqual(len(SENDTO.created), 2)
+        self.assertEqual(len(SENDTO.files), 1)  # the same path, overwritten
+
+    def test_remove_deletes_the_sendto_shortcut(self):
+        reg = FakeRegistry()
+        setup(reg)
+        self.assertEqual(setup(reg, remove=True), 0)
+        self.assertEqual(SENDTO.files, {})
+        self.assertEqual(SENDTO.deleted, [mode_setup.sendto_shortcut_path()])
+
+    def test_remove_without_a_shortcut_is_not_an_error(self):
+        self.assertEqual(setup(FakeRegistry(), remove=True), 0)
+        self.assertEqual(SENDTO.files, {})
+
+    def test_a_denied_shortcut_write_is_exit_5(self):
+        SENDTO.deny = True
+        with self.assertRaises(SystemExit) as exit_:
+            setup(FakeRegistry())
+        self.assertEqual(exit_.exception.code, 5)

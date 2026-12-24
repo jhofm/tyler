@@ -1,20 +1,25 @@
 r"""Functional suite: setup mode against the real HKCU registry (§16).
 
-Only `HKCU\Software\Classes\Directory\shell\tyler` and
-`HKCU\Software\Classes\Directory\Background\shell\tyler` are written. Every case
-snapshots the whole `tyler` subtree before deleting it — every value with its
-exact type, the default value included, plus all subkeys recursively — and
-recreates it verbatim afterwards, so the user's own registration (or absence of
-one) survives the suite exactly as it was.
+Only `HKCU\Software\Classes\Directory\shell\tyler`,
+`HKCU\Software\Classes\Directory\Background\shell\tyler` and a SendTo shortcut
+under a scratch APPDATA are written. Every case snapshots the whole `tyler`
+subtree before deleting it — every value with its exact type, the default value
+included, plus all subkeys recursively — and recreates it verbatim afterwards,
+so the user's own registration (or absence of one) survives the suite exactly
+as it was.
 """
+import base64
 import os
+import shutil
+import subprocess
+import tempfile
 import unittest
 import winreg
 
 from .support import MEDIA, TCT, rel, run_cli, write_config
 
 from src.mode_setup import (FILE_NOT_FOUND, MENU_LABEL, MENU_NAME, Registry,
-                            TARGETS, tyler_script)
+                            TARGETS, interpreter, sendto_shortcut_path, tyler_script)
 
 registry = Registry()
 PATHS = [path for path, _ in TARGETS]
@@ -86,17 +91,58 @@ def restore(path, tree):
         restore(f"{path}\\{sub}", tree)
 
 
+def read_shortcut(path):
+    """(TargetPath, Arguments) of a .lnk, read back through WScript.Shell.
+
+    Deliberately independent of mode_setup's writer: this proves the file on
+    disk is a real shortcut with the right target, not just that the writer
+    reported success.
+    """
+    quoted = path.replace("'", "''")
+    script = (
+        "$ErrorActionPreference = 'Stop'\n"
+        "$shell = New-Object -ComObject WScript.Shell\n"
+        f"$link = $shell.CreateShortcut('{quoted}')\n"
+        "Write-Output $link.TargetPath\n"
+        "Write-Output $link.Arguments\n"
+    )
+    encoded = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
+    powershell = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"),
+                              r"System32\WindowsPowerShell\v1.0\powershell.exe")
+    proc = subprocess.run([powershell, "-NoProfile", "-NonInteractive",
+                           "-EncodedCommand", encoded],
+                          capture_output=True, text=True, encoding="utf-8",
+                          errors="replace")
+    if proc.returncode != 0:
+        raise AssertionError(f"could not read back {path}: {proc.stderr.strip()}")
+    lines = proc.stdout.strip().splitlines()
+    return lines[0], lines[1]
+
+
 class RegistryCase(unittest.TestCase):
-    """Every case starts from a clean `tyler` verb and restores the whole subtree."""
+    """Every case starts from a clean `tyler` verb and restores the whole subtree.
+
+    APPDATA points at a scratch directory for the duration of a case, so the
+    SendTo shortcut setup writes (§16f) lands there instead of the real SendTo
+    folder; run_cli children inherit os.environ at spawn, so they see it too.
+    """
 
     def setUp(self):
         self.saved = {path: snapshot(f"{path}\\{MENU_NAME}") for path in PATHS}
         for path in PATHS:
             registry.delete(f"{path}\\{MENU_NAME}")
+        self._appdata = os.environ.get("APPDATA")
+        self._sendto = tempfile.mkdtemp(prefix="tyler-sendto-")
+        os.environ["APPDATA"] = self._sendto
 
     def tearDown(self):
         for path, tree in self.saved.items():
             restore(f"{path}\\{MENU_NAME}", tree)
+        shutil.rmtree(self._sendto, ignore_errors=True)
+        if self._appdata is None:
+            os.environ.pop("APPDATA", None)
+        else:
+            os.environ["APPDATA"] = self._appdata
 
 
 class TestRegister(RegistryCase):
@@ -269,3 +315,32 @@ class TestFlagHandling(RegistryCase):
 
     def test_an_unknown_mode_still_exits_1(self):
         self.assertEqual(run_cli(["setups"])[0], 1)
+
+
+class TestSendToShortcut(RegistryCase):
+    def test_setup_creates_a_sendto_shortcut_that_reads_back(self):
+        code, out = run_cli(["setup"])
+        self.assertEqual(code, 0, out)
+        lnk = sendto_shortcut_path()
+        self.assertTrue(os.path.isfile(lnk), f"{lnk} was not created")
+        target, arguments = read_shortcut(lnk)
+        self.assertEqual(target, interpreter())
+        self.assertEqual(arguments, f'"{tyler_script()}" run')
+
+    def test_a_second_run_refreshes_the_shortcut(self):
+        run_cli(["setup"])
+        code, out = run_cli(["setup"])
+        self.assertEqual(code, 0, out)
+        self.assertEqual(os.listdir(os.path.dirname(sendto_shortcut_path())),
+                         [os.path.basename(sendto_shortcut_path())])
+        _, arguments = read_shortcut(sendto_shortcut_path())
+        self.assertEqual(arguments, f'"{tyler_script()}" run')
+
+    def test_remove_deletes_the_sendto_shortcut(self):
+        run_cli(["setup"])
+        code, out = run_cli(["setup", "--remove"])
+        self.assertEqual(code, 0, out)
+        self.assertFalse(os.path.exists(sendto_shortcut_path()))
+        code, out = run_cli(["setup", "--remove"])
+        self.assertEqual(code, 0, out)
+        self.assertIn("nothing registered", out)

@@ -1,6 +1,6 @@
 ## 16. Setup mode: the folder context menu
 
-`py tyler.py setup` registers `tyler run` as a shell verb for directories; `py tyler.py setup --remove` unregisters it. Implemented in `src/mode_setup.py`.
+`py tyler.py setup` registers `tyler run` as a shell verb for directories and as a SendTo shortcut; `py tyler.py setup --remove` unregisters both. Implemented in `src/mode_setup.py`.
 
 ### 16a. Where the entries are written
 
@@ -9,7 +9,7 @@
 | a folder icon | `Directory\shell\tyler` | `%1` — the folder clicked |
 | the empty space inside a folder | `Directory\Background\shell\tyler` | `%V` — the folder being viewed |
 
-Every key is under **HKCU**, so setup needs no elevation and affects only the current user. Each verb key holds the menu label as its default value and a `command` subkey whose default value is the command line. setup writes nothing outside those two `shell` subtrees.
+Every key is under **HKCU**, so setup needs no elevation and affects only the current user. Each verb key holds the menu label as its default value and a `command` subkey whose default value is the command line. setup writes nothing outside those two `shell` subtrees and the SendTo shortcut (§16f).
 
 ### 16b. The command line registered
 
@@ -33,6 +33,22 @@ Deletes the `tyler` verb key and its subtree in both targets. A target that was 
 ### 16e. What Windows 11 shows
 
 Registry verbs of this shape are the classic shortcut-menu mechanism; on Windows 11 they surface under the menu's **"Show more options"** rather than the trimmed first-level menu. As with everything else here (§14), correctness is proven by reading the keys back, not by looking at the screen.
+
+### 16f. The SendTo entry (multi-selections)
+
+Explorer launches a `Directory\shell` verb **once per selected item**: selecting two folders and picking the verb starts two tyler processes, each tiling one folder (measured on Windows 11 build 26300, 2026-12-24; adding `MultiSelectModel` = `Player` to the verb key does not change this for this scope — measured the same day). The **Send to** menu is the opposite: it hands the whole selection to a **single** process as arguments (measured: two folders → one invocation, both paths quoted). setup therefore also writes
+
+```
+%APPDATA%\Microsoft\Windows\SendTo\Tile with tyler.lnk
+```
+
+- **target / arguments** — the interpreter and `"<tyler.py>" run`: the verb's command minus the placeholder. Explorer appends every selected path itself, quoted, so no `\.` terminator is needed — and tyler.py's own path is a file, never a drive root.
+- **working directory** — the checkout root, so a relative `media-paths` entry resolves as it would when tyler is launched from the checkout (§6).
+- **creation** — `WScript.Shell.CreateShortcut` through PowerShell's `-EncodedCommand` (base64 UTF-16LE), so no path can be mangled by command-line quoting or the console code page. A failed write is exit 5 (§5); the verbs stay written and re-running setup retries.
+- **ownership** — setup owns `Tile with tyler.lnk` in SendTo and re-running refreshes it, the same contract as the verb rewrite in §16c.
+- **`--remove`** (§16d) deletes the shortcut; an absent one is reported and is not an error.
+
+The verbs remain for single-folder right-clicks under "Show more options" (§16e); the SendTo entry covers every selection size, one folder and many alike.
 
 ---
 

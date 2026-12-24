@@ -7,13 +7,22 @@ no elevation is needed:
     Directory\shell\tyler              right-click a folder icon
     Directory\Background\shell\tyler   right-click the empty space inside a folder
 
+Explorer launches a `Directory\shell` verb once per selected item, so a
+multi-selection fans out into one tyler process per folder (measured: two
+folders, two processes; `MultiSelectModel` = `Player` on the verb key does not
+change that for this scope). The Send to menu hands the whole selection to a
+single process as arguments instead (measured the same day), so setup also
+writes a shortcut into the per-user SendTo folder (§16f).
+
 The command is built from absolute paths (the interpreter tyler was launched with
 and tyler.py next to this package), so the menu entry keeps working no matter which
 directory Explorer is looking at.
 """
 from __future__ import annotations
 
+import base64
 import os
+import subprocess
 import sys
 import winreg
 
@@ -142,6 +151,72 @@ def entry_command(exe: str, script: str, placeholder: str) -> str:
     return f'"{exe}" "{script}" run "{placeholder}\\."'
 
 
+def sendto_dir() -> str:
+    """The per-user SendTo folder Explorer reads the "Send to" menu from."""
+    appdata = os.environ.get("APPDATA")
+    if not appdata:
+        fail(EXIT_RUNTIME, "APPDATA is not set — cannot locate the SendTo folder")
+    return os.path.join(appdata, "Microsoft", "Windows", "SendTo")
+
+
+def sendto_shortcut_path() -> str:
+    return os.path.join(sendto_dir(), f"{MENU_LABEL}.lnk")
+
+
+def _ps_quote(text: str) -> str:
+    """A PowerShell single-quoted string literal; '' escapes an apostrophe."""
+    return "'" + text.replace("'", "''") + "'"
+
+
+def _run_powershell(script: str):
+    # -EncodedCommand takes the script as base64 UTF-16LE, so neither the
+    # command line's quoting rules nor the console code page can mangle a path.
+    encoded = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
+    powershell = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"),
+                              r"System32\WindowsPowerShell\v1.0\powershell.exe")
+    return subprocess.run([powershell, "-NoProfile", "-NonInteractive",
+                           "-EncodedCommand", encoded],
+                          capture_output=True, timeout=60)
+
+
+def create_sendto_shortcut(path: str, target: str, arguments: str,
+                           workdir: str, description: str) -> None:
+    """Write the SendTo shortcut through WScript.Shell; OSError on any failure.
+
+    Save() overwrites an existing shortcut, so re-running setup refreshes the
+    entry — the same contract as the verb rewrite (§16f).
+    """
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    script = (
+        "$ErrorActionPreference = 'Stop'\n"
+        "$shell = New-Object -ComObject WScript.Shell\n"
+        f"$link = $shell.CreateShortcut({_ps_quote(path)})\n"
+        f"$link.TargetPath = {_ps_quote(target)}\n"
+        f"$link.Arguments = {_ps_quote(arguments)}\n"
+        f"$link.WorkingDirectory = {_ps_quote(workdir)}\n"
+        f"$link.Description = {_ps_quote(description)}\n"
+        "$link.Save()\n"
+    )
+    try:
+        proc = _run_powershell(script)
+    except subprocess.TimeoutExpired as exc:
+        raise OSError(f"powershell timed out after 60s writing {path}") from exc
+    except OSError as exc:
+        raise OSError(f"powershell could not run for {path}: {exc}") from exc
+    if proc.returncode != 0:
+        detail = proc.stderr.decode(errors="replace").strip()
+        raise OSError(f"powershell exited {proc.returncode} writing {path}: {detail}")
+
+
+def delete_sendto_shortcut(path: str) -> bool:
+    """Delete the shortcut; False when it was not there."""
+    try:
+        os.remove(path)
+    except FileNotFoundError:
+        return False
+    return True
+
+
 def _subtree(registry: Registry, path: str):
     """Every key under `path`, deepest first; a verb's command sits below it."""
     for child in registry.subkeys(path):
@@ -177,7 +252,8 @@ def _occupied_by_other(registry: Registry, path: str):
 
 
 def setup(registry: Registry | None = None, remove: bool = False, verbose: bool = False) -> int:
-    """Register the two verbs, or unregister them with --remove (§16d)."""
+    """Register the two verbs and the SendTo shortcut, or unregister them
+    with --remove (§16d)."""
     registry = registry or Registry()
     if remove:
         removed, absent = [], []
@@ -192,6 +268,12 @@ def setup(registry: Registry | None = None, remove: bool = False, verbose: bool 
             print(f"removed {entry}")
         for entry in absent:
             print(f"nothing registered at {entry}")
+        lnk = sendto_shortcut_path()
+        try:
+            gone = delete_sendto_shortcut(lnk)
+        except OSError as exc:
+            fail(EXIT_RUNTIME, f"could not delete {lnk}: {exc}")
+        print(f"removed {lnk}" if gone else f"nothing registered at {lnk}")
         return EXIT_OK
 
     for path, _ in TARGETS:
@@ -212,9 +294,20 @@ def setup(registry: Registry | None = None, remove: bool = False, verbose: bool 
             fail(EXIT_RUNTIME, f"could not write {registry.full_path(entry)}: {exc}")
         commands.append(command)
 
+    script = tyler_script()
+    lnk = sendto_shortcut_path()
+    try:
+        create_sendto_shortcut(lnk, interpreter(), f'"{script}" run',
+                               os.path.dirname(script),
+                               f"{MENU_LABEL} — tiles the selection in one instance")
+    except OSError as exc:
+        fail(EXIT_RUNTIME, f"could not create the SendTo shortcut {lnk}: {exc}")
+
     print(f"registered {MENU_LABEL!r} for folder right-clicks:")
     for (path, _), command in zip(TARGETS, commands):
         print(f"  {registry.full_path(path)}\\{MENU_NAME} -> {command}")
+    print(f"registered the SendTo entry {lnk!r} — Send to tiles a whole "
+          "selection in one process")
     if verbose:
         print(f"  interpreter: {interpreter()}")
         print(f"  script: {tyler_script()}")

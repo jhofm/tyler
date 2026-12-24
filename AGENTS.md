@@ -22,7 +22,7 @@ the relevant section before changing behaviour, and keep it in sync.
 |`src/media.py`|`Rect`, `MediaItem`, `ratio_label`, `top_dirs`|
 |`src/cache.py`|cache naming, CSV rows, scan-dir lock|
 |`src/mode_scan.py`|scan mode: crawl, parallel ffprobe, cache write|
-|`src/mode_setup.py`|setup mode: the HKCU shell verbs that put `tyler run` in Explorer's folder menus|
+|`src/mode_setup.py`|setup mode: the HKCU shell verbs that put `tyler run` in Explorer's folder menus, plus the SendTo shortcut that tiles a whole selection in one process|
 |`src/mode_run.py`|run mode: work area, pool, selection, rect validation, launch loop|
 |`src/exit_hook.py`|ESC (0x1B)/Q (0x51) stop hook; `KeyDispatch.stop` = mpv `quit` over IPC, fallback `renderer.terminate()`|
 |`src/mpv_ipc.py`|named-pipe JSON IPC client (`quit`, `keypress`, any command); pipe names carry the tyler pid and the tile's registry id, replies matched by `request_id`|
