@@ -14,7 +14,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))          # tests/unit
 ROOT = os.path.dirname(os.path.dirname(HERE))              # repo root
 sys.path.insert(0, ROOT)
 
-from src.run import MONITORINFO, RECT, _configure_user32, _fallback_work_area, work_area
+from src.mode_run import MONITORINFO, RECT, _configure_user32, _fallback_work_area, work_area
 
 
 def fake_user32(hwnd=0x100000000, bar=None, monitor=0, work=None):

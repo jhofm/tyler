@@ -23,7 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))          # tests/functional
 ROOT = os.path.dirname(os.path.dirname(HERE))              # repo root
 sys.path.insert(0, ROOT)
 
-import src.run as run_mode
+import src.mode_run as run_mode
 from src.config import load_config
 from src.exit_hook import KeyDispatch, KeyboardHook
 from src.mpv_ipc import IpcClient, ipc_pipe
@@ -132,7 +132,7 @@ def focus_target(hwnd: int) -> None:
     SetForegroundWindow is asynchronous: poll GetForegroundWindow until it
     matches. It is also silently refused from a process without foreground
     permission - the same veto family as SetWindowPos(HWND_TOP) over the
-    foreground window (src/run.py's set_window_zorder) - and those rights
+    foreground window (src/mode_run.py's set_window_zorder) - and those rights
     follow the last input: a suite running while someone works in another
     window had no chance with the plain call, which was the focus_error
     flakiness. So after a brief grace for the plain call (the common path -

@@ -56,8 +56,8 @@ src/
   config.py            # config structure, defaults, default-file generation, validation
   media.py             # Rect, MediaItem, ratio labels, media-path resolution
   cache.py             # cache naming, CSV rows and the scan lock
-  scan.py              # scan mode
-  run.py               # run mode
+  mode_scan.py         # scan mode
+  mode_run.py          # run mode
   mode_setup.py        # setup mode: the Explorer folder-menu registry verbs
   exit_hook.py         # ESC/Q handling: the keyboard hook and the key→action dispatch
   mpv_ipc.py           # named-pipe client for mpv's JSON IPC

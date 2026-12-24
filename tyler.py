@@ -4,8 +4,8 @@
 Implements docs/tyler-spec.md. This file is the entry point: it parses the command line,
 loads the config and dispatches to the mode. Each mode is a module of its own:
 
-    src/scan.py   probe media with ffprobe, write one cache file per top directory
-    src/run.py    pick n weighted tiles, pack the work area, launch one window each
+    src/mode_scan.py   probe media with ffprobe, write one cache file per top directory
+    src/mode_run.py    pick n weighted tiles, pack the work area, launch one window each
     src/mode_setup.py  register / unregister tyler run in Explorer's folder menus
 
 Shared plumbing: src/config.py (config structure, defaults, validation),
@@ -40,8 +40,8 @@ from src.config import (
     warn,
 )
 from src.mode_setup import setup
-from src.run import run
-from src.scan import scan
+from src.mode_run import run
+from src.mode_scan import scan
 
 
 def main(argv: list) -> int:

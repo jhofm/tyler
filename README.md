@@ -236,8 +236,8 @@ src/cli.py              argument parsing and the optional media path
 src/config.py           config structure, defaults, generation, parsing, validation
 src/media.py            the tile model (Rect, MediaItem) and media-path resolution
 src/cache.py            cache naming and CSV rows
-src/scan.py             scan mode
-src/run.py              run mode: pool, tiles, layout, launch, relaunch loop
+src/mode_scan.py        scan mode
+src/mode_run.py         run mode: pool, tiles, layout, launch, relaunch loop
 src/mode_setup.py       setup mode: the HKCU shell verbs for Explorer's folder menus
 src/renderers/_mpv_base.py  shared launch/terminate and common flags for both mpv renderers
 src/renderers/mpv_video.py  one media file per tile

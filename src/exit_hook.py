@@ -262,7 +262,7 @@ class KeyDispatch:
         stopped cleanly.
 
         `deadline` (monotonic seconds) anchors the attempt window; `None`
-        starts it now. run.py measures it from the stop request, so a press
+        starts it now. mode_run.py measures it from the stop request, so a press
         that lands while a relayout is retiring or a rollback is discarding
         still gets the full ~5 s target instead of whatever is left when the
         shutdown finally runs.
