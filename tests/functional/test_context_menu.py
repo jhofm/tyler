@@ -19,7 +19,8 @@ import winreg
 from .support import MEDIA, TCT, rel, run_cli, write_config
 
 from src.mode_setup import (FILE_NOT_FOUND, MENU_LABEL, MENU_NAME, Registry,
-                            TARGETS, interpreter, sendto_shortcut_path, tyler_script)
+                            TARGETS, icon_path, interpreter, sendto_shortcut_path,
+                            tyler_script)
 
 registry = Registry()
 PATHS = [path for path, _ in TARGETS]
@@ -92,7 +93,8 @@ def restore(path, tree):
 
 
 def read_shortcut(path):
-    """(TargetPath, Arguments) of a .lnk, read back through WScript.Shell.
+    """(TargetPath, Arguments, IconLocation) of a .lnk, read back through
+    WScript.Shell.
 
     Deliberately independent of mode_setup's writer: this proves the file on
     disk is a real shortcut with the right target, not just that the writer
@@ -105,6 +107,7 @@ def read_shortcut(path):
         f"$link = $shell.CreateShortcut('{quoted}')\n"
         "Write-Output $link.TargetPath\n"
         "Write-Output $link.Arguments\n"
+        "Write-Output $link.IconLocation\n"
     )
     encoded = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
     powershell = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"),
@@ -116,7 +119,7 @@ def read_shortcut(path):
     if proc.returncode != 0:
         raise AssertionError(f"could not read back {path}: {proc.stderr.strip()}")
     lines = proc.stdout.strip().splitlines()
-    return lines[0], lines[1]
+    return lines[0], lines[1], lines[2]
 
 
 class RegistryCase(unittest.TestCase):
@@ -155,6 +158,13 @@ class TestRegister(RegistryCase):
             self.assertEqual(label, "Tile with tyler")
             self.assertTrue(command, f"{FULL[path]} has no command subkey")
             self.assertIn(f'"{tyler_script()}" run ', command)
+
+    def test_each_target_points_its_icon_at_the_checkout_ico(self):
+        run_cli(["setup"])
+        for path in PATHS:
+            with registry.open(f"{path}\\{MENU_NAME}", winreg.KEY_READ) as key:
+                self.assertEqual(winreg.QueryValueEx(key, "Icon"),
+                                 (icon_path(), winreg.REG_SZ))
 
     def test_each_target_carries_its_own_placeholder(self):
         run_cli(["setup"])
@@ -323,9 +333,11 @@ class TestSendToShortcut(RegistryCase):
         self.assertEqual(code, 0, out)
         lnk = sendto_shortcut_path()
         self.assertTrue(os.path.isfile(lnk), f"{lnk} was not created")
-        target, arguments = read_shortcut(lnk)
+        target, arguments, icon = read_shortcut(lnk)
         self.assertEqual(target, interpreter())
         self.assertEqual(arguments, f'"{tyler_script()}" run')
+        # WScript.Shell normalises IconLocation to "path,index" on read-back
+        self.assertEqual(icon, f"{icon_path()},0")
 
     def test_a_second_run_refreshes_the_shortcut(self):
         run_cli(["setup"])
@@ -333,7 +345,7 @@ class TestSendToShortcut(RegistryCase):
         self.assertEqual(code, 0, out)
         self.assertEqual(os.listdir(os.path.dirname(sendto_shortcut_path())),
                          [os.path.basename(sendto_shortcut_path())])
-        _, arguments = read_shortcut(sendto_shortcut_path())
+        _, arguments, _ = read_shortcut(sendto_shortcut_path())
         self.assertEqual(arguments, f'"{tyler_script()}" run')
 
     def test_remove_deletes_the_sendto_shortcut(self):

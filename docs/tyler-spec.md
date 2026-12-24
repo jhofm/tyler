@@ -153,5 +153,5 @@ The required end-to-end acceptance checks to run against the implemented program
 
 ## 16. Setup mode: the folder context menu
 
-Where `tyler run` is registered in Explorer's folder menus, the command line written, the SendTo entry for multi-selections, the name-collision rule, and `--remove`.
+Where `tyler run` is registered in Explorer's folder menus, the command line written, the menu icon, the SendTo entry for multi-selections, the name-collision rule, and `--remove`.
 [Full chapter → subspecs/context_menu.md](subspecs/context_menu.md)

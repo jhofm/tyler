@@ -9,7 +9,7 @@
 | a folder icon | `Directory\shell\tyler` | `%1` — the folder clicked |
 | the empty space inside a folder | `Directory\Background\shell\tyler` | `%V` — the folder being viewed |
 
-Every key is under **HKCU**, so setup needs no elevation and affects only the current user. Each verb key holds the menu label as its default value and a `command` subkey whose default value is the command line. setup writes nothing outside those two `shell` subtrees and the SendTo shortcut (§16f).
+Every key is under **HKCU**, so setup needs no elevation and affects only the current user. Each verb key holds the menu label as its default value, an `Icon` value naming the checkout's icon file (§16g), and a `command` subkey whose default value is the command line. setup writes nothing outside those two `shell` subtrees and the SendTo shortcut (§16f).
 
 ### 16b. The command line registered
 
@@ -47,8 +47,13 @@ Explorer launches a `Directory\shell` verb **once per selected item**: selecting
 - **creation** — `WScript.Shell.CreateShortcut` through PowerShell's `-EncodedCommand` (base64 UTF-16LE), so no path can be mangled by command-line quoting or the console code page. A failed write is exit 5 (§5); the verbs stay written and re-running setup retries.
 - **ownership** — setup owns `Tile with tyler.lnk` in SendTo and re-running refreshes it, the same contract as the verb rewrite in §16c.
 - **`--remove`** (§16d) deletes the shortcut; an absent one is reported and is not an error.
+- **`IconLocation`** — the same `assets/tyler.ico` as the verbs' `Icon` (§16g), so the Send to entry wears tyler's icon too.
 
 The verbs remain for single-folder right-clicks under "Show more options" (§16e); the SendTo entry covers every selection size, one folder and many alike.
+
+### 16g. The menu icon
+
+Both verb keys carry an `Icon` value (REG_SZ): the absolute path of `assets/tyler.ico`, resolved from `src/mode_setup.py`'s parent directory like tyler.py (§16b), so re-running setup after a move (§16c) repoints it. The file is a 32-bit RGBA `.ico` ladder (16, 24, 32, 48, 64, 128, 256 px); Explorer picks the entry matching the menu's DPI scale — 16 px at 100% — which is what the classic folder menu draws. A missing icon file is not an error: Explorer falls back to its own icon, so setup never fails over the asset.
 
 ---
 

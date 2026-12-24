@@ -16,7 +16,8 @@ writes a shortcut into the per-user SendTo folder (§16f).
 
 The command is built from absolute paths (the interpreter tyler was launched with
 and tyler.py next to this package), so the menu entry keeps working no matter which
-directory Explorer is looking at.
+directory Explorer is looking at. Both verbs and the SendTo shortcut carry the
+checkout's assets/tyler.ico as their icon (§16g).
 """
 from __future__ import annotations
 
@@ -78,10 +79,10 @@ class Registry:
             raise
         return data
 
-    def write(self, path: str, data: str) -> None:
-        """Create key `path` if absent and set its default value."""
+    def write(self, path: str, data: str, name: str = "") -> None:
+        """Create key `path` if absent and set value `name`; "" is the default value."""
         with winreg.CreateKey(self.root, self.full_path(path)) as key:
-            winreg.SetValueEx(key, "", 0, winreg.REG_SZ, data)
+            winreg.SetValueEx(key, name, 0, winreg.REG_SZ, data)
 
     def subkeys(self, path: str) -> list[str]:
         names = []
@@ -125,6 +126,16 @@ def tyler_script() -> str:
         fail(EXIT_RUNTIME, f"tyler.py is not at {script} — cannot register a menu "
                            "entry for a program that is not there")
     return script
+
+
+def icon_path() -> str:
+    """Absolute path of the menu icon, resolved from this module, not from the cwd.
+
+    A missing icon file is not fatal: Explorer falls back to its own icon, so
+    unlike `tyler_script` this never fails over the asset.
+    """
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    return os.path.join(root, "assets", "tyler.ico")
 
 
 def interpreter() -> str:
@@ -180,7 +191,7 @@ def _run_powershell(script: str):
 
 
 def create_sendto_shortcut(path: str, target: str, arguments: str,
-                           workdir: str, description: str) -> None:
+                           workdir: str, description: str, icon: str) -> None:
     """Write the SendTo shortcut through WScript.Shell; OSError on any failure.
 
     Save() overwrites an existing shortcut, so re-running setup refreshes the
@@ -195,6 +206,7 @@ def create_sendto_shortcut(path: str, target: str, arguments: str,
         f"$link.Arguments = {_ps_quote(arguments)}\n"
         f"$link.WorkingDirectory = {_ps_quote(workdir)}\n"
         f"$link.Description = {_ps_quote(description)}\n"
+        f"$link.IconLocation = {_ps_quote(icon)}\n"
         "$link.Save()\n"
     )
     try:
@@ -283,12 +295,14 @@ def setup(registry: Registry | None = None, remove: bool = False, verbose: bool 
                 "overwrite a menu entry it did not create; delete it or pick "
                 "another name")
 
+    icon = icon_path()
     commands = []
     for path, placeholder in TARGETS:
         entry = f"{path}\\{MENU_NAME}"
         command = entry_command(interpreter(), tyler_script(), placeholder)
         try:
             registry.write(entry, MENU_LABEL)
+            registry.write(entry, icon, name="Icon")
             registry.write(f"{entry}\\command", command)
         except OSError as exc:
             fail(EXIT_RUNTIME, f"could not write {registry.full_path(entry)}: {exc}")
@@ -299,7 +313,8 @@ def setup(registry: Registry | None = None, remove: bool = False, verbose: bool 
     try:
         create_sendto_shortcut(lnk, interpreter(), f'"{script}" run',
                                os.path.dirname(script),
-                               f"{MENU_LABEL} — tiles the selection in one instance")
+                               f"{MENU_LABEL} — tiles the selection in one instance",
+                               icon)
     except OSError as exc:
         fail(EXIT_RUNTIME, f"could not create the SendTo shortcut {lnk}: {exc}")
 

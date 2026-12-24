@@ -15,7 +15,7 @@ sys.path.insert(0, ROOT)
 
 import src.mode_setup as mode_setup
 from src.mode_setup import (MENU_LABEL, MENU_NAME, Registry, TARGETS, entry_command,
-                            interpreter, setup, tyler_script)
+                            icon_path, interpreter, setup, tyler_script)
 
 
 class FakeRegistry(Registry):
@@ -24,12 +24,13 @@ class FakeRegistry(Registry):
     def __init__(self, seed=None):
         super().__init__()
         self.values = dict(seed or {})
+        self.named = {}
 
     def read(self, path):
         return self.values.get(path)
 
-    def write(self, path, data):
-        self.values[path] = data
+    def write(self, path, data, name=""):
+        (self.values if name == "" else self.named)[path] = data
 
     def subkeys(self, path):
         prefix = path + "\\"
@@ -47,7 +48,7 @@ class FakeRegistry(Registry):
 class DenyingRegistry(FakeRegistry):
     """A registry whose writes fail like a permission error (winerror 5)."""
 
-    def write(self, path, data):
+    def write(self, path, data, name=""):
         raise OSError(5, "access denied")
 
 
@@ -60,11 +61,11 @@ class FakeSendTo:
         self.deleted = []
         self.deny = False
 
-    def create(self, path, target, arguments, workdir, description):
+    def create(self, path, target, arguments, workdir, description, icon):
         self.created.append(path)
         if self.deny:
             raise OSError(5, "access denied")
-        self.files[path] = (target, arguments, workdir, description)
+        self.files[path] = (target, arguments, workdir, description, icon)
 
     def delete(self, path):
         self.deleted.append(path)
@@ -117,6 +118,12 @@ class TestRegister(unittest.TestCase):
         self.assertEqual(setup(reg), 0)
         self.assertEqual(verb(reg, "Directory\\Background\\shell"), before)
         self.assertEqual(len(reg.subkeys("Directory\\Background\\shell")), 1)
+
+    def test_both_targets_carry_the_checkout_icon(self):
+        reg = FakeRegistry()
+        setup(reg)
+        for path, _ in TARGETS:
+            self.assertEqual(reg.named[f"{path}\\{MENU_NAME}"], icon_path())
 
     def test_a_tyler_verb_from_an_old_path_is_refreshed(self):
         reg = FakeRegistry({
@@ -241,10 +248,11 @@ class TestSendTo(unittest.TestCase):
         self.assertEqual(setup(reg), 0)
         path = mode_setup.sendto_shortcut_path()
         self.assertEqual(SENDTO.created, [path])
-        target, arguments, workdir, _ = SENDTO.files[path]
+        target, arguments, workdir, _, icon = SENDTO.files[path]
         self.assertEqual(target, interpreter())
         self.assertEqual(arguments, f'"{tyler_script()}" run')
         self.assertEqual(workdir, os.path.dirname(tyler_script()))
+        self.assertEqual(icon, icon_path())
 
     def test_a_second_run_refreshes_the_shortcut(self):
         reg = FakeRegistry()
