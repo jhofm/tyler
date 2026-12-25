@@ -14,7 +14,7 @@ import unittest
 from .support import MEDIA, ROOT, TCT, rel, ensure_fixtures, run_cli, write_config
 
 from src import config
-import src.run as run_mode
+import src.mode_run as run_mode
 from src.config import load_config
 from src.media import MediaItem
 
@@ -83,7 +83,7 @@ def setUpModule():
 
 
 class RendererLifecycleTest(unittest.TestCase):
-    """Runs src/run.run in-process with the stub swapped in for the renderer plugin."""
+    """Runs src/mode_run.run in-process with the stub swapped in for the renderer plugin."""
 
     def setUp(self):
         self.stub = StubRenderer()

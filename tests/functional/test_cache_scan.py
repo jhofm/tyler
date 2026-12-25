@@ -18,7 +18,7 @@ from .support import (MEDIA, PYTHON, ROOT, TCT, rel, ensure_fixtures, read_text,
 from src.cache import (LOCK_WAIT_NOTICE_SECONDS, cache_dir_lock, cache_file,
                        cache_file_name, read_cache)
 from src.config import load_config
-from src.scan import collect_candidates
+from src.mode_scan import collect_candidates
 
 FFMPEG = shutil.which("ffmpeg")
 

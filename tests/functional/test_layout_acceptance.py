@@ -8,7 +8,7 @@ import unittest
 
 from .support import MEDIA, TCT, rel, ensure_fixtures, run_cli, write_config
 
-import src.run as run_mode
+import src.mode_run as run_mode
 from src.config import load_config
 
 CACHE = TCT + "/layout_cache"

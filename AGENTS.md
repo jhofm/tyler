@@ -21,8 +21,9 @@ the relevant section before changing behaviour, and keep it in sync.
 |`src/config.py`|config structure/defaults/scaffold/validation, exit codes, `resolve_path`, `load_plugin`, `require_on_path`|
 |`src/media.py`|`Rect`, `MediaItem`, `ratio_label`, `top_dirs`|
 |`src/cache.py`|cache naming, CSV rows, scan-dir lock|
-|`src/scan.py`|scan mode: crawl, parallel ffprobe, cache write|
-|`src/run.py`|run mode: work area, pool, selection, rect validation, launch loop|
+|`src/mode_scan.py`|scan mode: crawl, parallel ffprobe, cache write|
+|`src/mode_setup.py`|setup mode: the HKCU shell verbs that put `tyler run` in Explorer's folder menus, plus the SendTo shortcut that tiles a whole selection in one process|
+|`src/mode_run.py`|run mode: work area, pool, selection, rect validation, launch loop|
 |`src/exit_hook.py`|ESC (0x1B)/Q (0x51) stop hook; `KeyDispatch.stop` = mpv `quit` over IPC, fallback `renderer.terminate()`|
 |`src/mpv_ipc.py`|named-pipe JSON IPC client (`quit`, `keypress`, any command); pipe names carry the tyler pid and the tile's registry id, replies matched by `request_id`|
 |`src/tiles.py`|`TileRegistry`: thread-safe id → {proc, hwnd, ipc, lifecycle state} for every spawned mpv instance; `new_tile_id()` draws the CSPRNG ids entries are keyed by|
@@ -54,11 +55,14 @@ the relevant section before changing behaviour, and keep it in sync.
   signatures on a private `WinDLL` instance so they never leak into another
   module's callback type (a `WINFUNCTYPE` argtype breaks a `CFUNCTYPE` caller
   with `ArgumentError`).
+- **`RegDeleteKey` refuses a key that still has subkeys** (`ERROR_ACCESS_DENIED`,
+  measured on this machine): `mode_setup.Registry.delete` recurses into the children
+  first. Value deletion likewise needs a handle opened with `KEY_ALL_ACCESS`.
 - **`SetWindowPos(HWND_TOP)` is silently vetoed for background windows**: a move that
   would place a window above the current foreground window is ignored — and still
   returns True — unless that window is itself the foreground one, even when the
   caller's process owns the foreground. Raise with `TOPMOST` then
-  `NOTOPMOST` (`run.py` `set_window_zorder`): TOPMOST is never vetoed, and
+  `NOTOPMOST` (`mode_run.py` `set_window_zorder`): TOPMOST is never vetoed, and
   NOTOPMOST lands the window at the top of the normal band without topmost
   semantics or focus changes.
 - **PATH resolution**: `shutil.which("mpv")` returns `mpv.com`, a shim that spawns
@@ -84,7 +88,7 @@ the relevant section before changing behaviour, and keep it in sync.
   cwd-relative too; `~` is expanded (`config.resolve_path`).
 - **The default config is never rewritten**: after renderer defaults change, an existing
   `~\.tyler\config.yml` keeps stale values — delete it to regenerate.
-- **Windows silently enlarges** windows below 136x39 px (`run.py` `MIN_WINDOW_WIDTH/HEIGHT`),
+- **Windows silently enlarges** windows below 136x39 px (`mode_run.py` `MIN_WINDOW_WIDTH/HEIGHT`),
   which breaks tiling; pack enforces that floor, so rects can exceed `layout.min-cell`.
 - **GIFs are claimed by both renderers** via `Renderer.claims(item)`: ≥ 2 frames →
   `mpv-video` (loops), single frame → `mpv-slideshow`.

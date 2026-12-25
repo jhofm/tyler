@@ -4,10 +4,11 @@ Chapters §1–§3 are the contract in full below, other chapters have their own
 
 ## 1. Overview
 
-`tyler.py` is a Windows 11 x64, Python 3.15 command-line program with **no GUI**. It has two modes:
+`tyler.py` is a Windows 11 x64, Python 3.15 command-line program with **no GUI**. It has three modes:
 
 - **`scan`** — recursively walk the media directories named in a YAML config, probe each supported media file with `ffprobe`, and write one cache file per configured top directory.
 - **`run`** — pick a random weighted selection of cached media, pack the primary monitor's **work area** with non-overlapping rectangles — one per tile, each sized to that item's aspect ratio — and launch one borderless renderer window per rectangle. Only `run <path>` scans first (§4a); a plain `run` with no usable cache exits 3 and asks you to run `scan` first.
+- **`setup`** — write (or, with `--remove`, delete) the registry verbs that put `tyler run` in Explorer's folder right-click menu, for the folder icon and for the space inside a folder (§16).
 
 The config lists **renderers as a group**, so more than one runs at once: a tile is
 launched by the renderer whose `file-extensions` contains that file's extension. V1 ships
@@ -38,7 +39,7 @@ Tiles have no window decorations. Rectangles never overlap and never leave a til
 | OS | Windows 11, 64-bit |
 | Python | 3.15.x, launched as `py tyler.py` or `python tyler.py` |
 | Third-party packages | `pyyaml` only |
-| Standard library used for OS work | `ctypes` (Win32 monitor/work-area query), `subprocess`, `random`, `math`, `os`, `sys`, `argparse`, `importlib`, `shutil` |
+| Standard library used for OS work | `ctypes` (Win32 monitor/work-area query), `subprocess`, `random`, `math`, `os`, `sys`, `argparse`, `importlib`, `shutil`, `winreg` (§16) |
 | External binaries | `mpv` (renderer) and `ffprobe` (probing), **resolved from PATH** — there is no config key for either. `scan` needs `ffprobe`, `run` needs `mpv`; whichever the mode needs is looked up with `shutil.which` before any work, and is exit 4 with the name in the message if it is not there |
 | Verified on the target machine | `mpv` resolves to `~\Downloads\mpv\mpv.COM` (the folder also holds `mpv.exe`) and `ffprobe` to `C:\ProgramData\chocolatey\bin\ffprobe.EXE`; both run from PATH |
 
@@ -55,8 +56,9 @@ src/
   config.py            # config structure, defaults, default-file generation, validation
   media.py             # Rect, MediaItem, ratio labels, media-path resolution
   cache.py             # cache naming, CSV rows and the scan lock
-  scan.py              # scan mode
-  run.py               # run mode
+  mode_scan.py         # scan mode
+  mode_run.py          # run mode
+  mode_setup.py        # setup mode: the Explorer folder-menu registry verbs
   exit_hook.py         # ESC/Q handling: the keyboard hook and the key→action dispatch
   mpv_ipc.py           # named-pipe client for mpv's JSON IPC
   renderers/
@@ -148,3 +150,8 @@ Implementation risks measured on the development machine: pixel alignment, Windo
 
 The required end-to-end acceptance checks to run against the implemented program, with the measured results on the development machine.
 [Full chapter → subspecs/acceptance_checks.md](subspecs/acceptance_checks.md)
+
+## 16. Setup mode: the folder context menu
+
+Where `tyler run` is registered in Explorer's folder menus, the command line written, the menu icon, the SendTo entry for multi-selections, the name-collision rule, and `--remove`.
+[Full chapter → subspecs/context_menu.md](subspecs/context_menu.md)

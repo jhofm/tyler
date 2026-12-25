@@ -16,7 +16,7 @@ sys.path.insert(0, ROOT)
 from src import config
 from src.config import Config, LayoutConfig, ScanConfig, RendererConfig
 from src.media import MediaItem, Rect
-from src.run import tile_from_group
+from src.mode_run import tile_from_group
 from src.renderers._mpv_base import (BASE_FLAGS, MAX_COMMAND_LENGTH, STAGE_CORNER,
                                      MpvRenderer)
 from src.renderers.mpv_video import Renderer as VideoRenderer
