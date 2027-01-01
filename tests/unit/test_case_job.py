@@ -49,6 +49,10 @@ class TestCaseJob(unittest.TestCase):
         finally:
             support.release_case_job(job)
         code = proc.wait(timeout=10)
+        # The child wrote nothing and is dead: close the pipes it left open,
+        # or their wrappers end up as unclosed-file ResourceWarnings at GC.
+        proc.stdout.close()
+        proc.stderr.close()
         self.assertNotEqual(code, 0,
                             "the job did not terminate its member; the sleep ran out")
 

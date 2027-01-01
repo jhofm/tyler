@@ -164,6 +164,9 @@ class TestScan(unittest.TestCase):
         # The holder lets go: the scan takes the lock, probes, publishes.
         reader.join(timeout=180)
         proc.wait(timeout=180)
+        # The drain thread is done with the pipe; close it so the wrapper does
+        # not end up as an unclosed-file ResourceWarning at GC.
+        proc.stdout.close()
         out = "".join(lines)
         self.assertEqual(proc.returncode, 0, out)
         self.assertTrue(os.path.isfile(cache_file(self.cache, MEDIA)))
