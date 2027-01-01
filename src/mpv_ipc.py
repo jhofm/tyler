@@ -35,6 +35,20 @@ CANCEL_SETTLE = 1.0        # how long to wait for a cancelled operation to settl
 READ_CHUNK = 4096
 QUIT_COMMAND = ("quit",)
 
+
+def seek_command(percent) -> tuple:
+    """The IPC command that moves a tile's play position by `percent` percent.
+
+    Negative steps backward (§12e). `relative-percent` measures the step against
+    the file's total duration, so a tile sitting at 50 % lands at 40 % after
+    `seek_command(-10)`. Measured on this machine (mpv 0.42): the reply is
+    `{"data": null, "error": "success"}`, and the target snaps back to the
+    previous keyframe - a fixture file whose default GOP left it one keyframe
+    at 0 made every seek land at 0, which is why the test fixtures now encode
+    with `-g 2` (docs/mpv-reference.md).
+    """
+    return ("seek", percent, "relative-percent")
+
 # Completion statuses that confirm the OS is done with an operation's buffer
 # and OVERLAPPED: the operation was cancelled, or it finished with
 # ERROR_BROKEN_PIPE because the peer exited mid-operation. Any other error

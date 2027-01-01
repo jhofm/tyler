@@ -31,7 +31,8 @@ started from is unreachable until the user clicks back to it. `run` therefore al
 installs a global low-level keyboard hook (`WH_KEYBOARD_LL`, `src/exit_hook.py`)
 that maps **ESC** and **Q** to "stop every tile", from any window, with no GUI of
 its own. A third binding, **SPACE**, reshuffles the tileset instead of stopping it
-(§12d).
+(§12d), and **LEFT**/**RIGHT** step the video tiles' play position instead
+(§12e).
 
 Two keys, not one: a terminal host that intercepts ESC for its own purposes (an
 agent harness, vim, a readline shell) consumes the press before tyler's hook can
@@ -138,7 +139,7 @@ layout pack  coverage 96.4%  tiles 6  min side 216  max ratio deviation 0.09%
 tile 1: 2482x1392+0+0   1.78 letterbox   C:\workspace\tyler\tests\testmedia\1919x1076_k.png   [slideshow of 2 slides]
   ~\Downloads\mpv\mpv.exe --no-config --terminal=no --msg-level=all=error --osc=no --cursor-autohide=always --border=no --title-bar=no --window-corners=donotround --show-in-taskbar=no --mute=yes --geometry=2482x1392+0+0 --title=tyler-0x0 --input-ipc-server=tyler-<pid>-<id> --loop-playlist=inf --image-display-duration=0.5 C:\workspace\tyler\tests\testmedia\1919x1076_k.png C:\workspace\tyler\tests\testmedia\sub\640x360_h.png
 tile 2: 742x417+2482+0   16:9 letterbox   C:\workspace\tyler\tests\testmedia\640x360_v.mp4
-  ~\Downloads\mpv\mpv.exe --no-config --terminal=no --msg-level=all=error --osc=no --cursor-autohide=always --border=no --title-bar=no --window-corners=donotround --show-in-taskbar=no --mute=yes --geometry=742x417+2482+0 --title=tyler-2482x0 --input-ipc-server=tyler-<pid>-<id> --loop-file=inf --image-display-duration=inf --start=50% C:\workspace\tyler\tests\testmedia\640x360_v.mp4
+  ~\Downloads\mpv\mpv.exe --no-config --terminal=no --msg-level=all=error --osc=no --cursor-autohide=always --border=no --title-bar=no --window-corners=donotround --show-in-taskbar=no --mute=yes --geometry=742x417+2482+0 --title=tyler-2482x0 --input-ipc-server=tyler-<pid>-<id> --loop-file=inf --image-display-duration=inf --start=37% C:\workspace\tyler\tests\testmedia\640x360_v.mp4
 ```
 
 The command line is serialized with `subprocess.list2cmdline` — the exact rule `Popen` uses — so an argument containing a space is printed quoted and stays one argument. A plain whitespace join would print a line that launches a different tile for any path with a space (`tests/functional/test_slideshow_cli.py`).
@@ -207,6 +208,38 @@ own pause — an expected consequence of intercepting the key.
 - The z-order calls run on a private `user32` instance: setting `argtypes` on the
   shared `ctypes.windll.user32` would leak the `WINFUNCTYPE` callback signature to
   every other user of that instance in the process.
+
+### 12e. The seek keys: LEFT and RIGHT, stepping the video tiles in 10 % increments
+
+**LEFT** and **RIGHT** are bound on the same dispatch (§12a) and move the play
+position of every tile whose renderer declared it seekable (`seekable = True`,
+§13) — the `mpv-video` tiles — by `SEEK_STEP_PERCENT` (10) percent of the
+duration: LEFT backward, RIGHT forward. Every video tile launches at its own
+randomly drawn 0–90 % offset (§11) and walks back or forward from there: two
+tiles at 40 % and 70 % land at 30 % and 60 % after one LEFT. Slideshow tiles
+are skipped entirely: they cycle a playlist and have no single position to
+step through.
+
+- The handlers only queue a step on the hook's pump thread — a `deque` of
+  deltas, the relayout key's request-flag pattern one level richer: the poll
+  loop drains the queue and sends `{"command":["seek",±10,"relative-percent"]}`
+  over each seekable tile's pipe (`KeyDispatch.seek`). The IPC runs off the pump
+  thread, so a tile whose pipe is slow cannot stall the hook, and presses that
+  land between polls accumulate instead of being dropped — a double LEFT is two
+  10 % steps, not one.
+- `relative-percent` measures the step against the file's total duration, so
+  every tile steps the same fraction regardless of its length. mpv snaps the
+  target back to the previous keyframe (floor), so a step measures 10 % ± one
+  keyframe interval: a LEFT step can overshoot and a RIGHT step undershoot by
+  up to the interval. The test fixtures encode with `-g 2` (a keyframe every
+  two frames) so the snap stays under 3 % even on the 3-second files
+  (docs/mpv-reference.md).
+- The bound keys are swallowed like every other binding (§12a): mpv's own
+  LEFT/RIGHT bindings (seek ±5 s) never see them, so a tile moves exactly the
+  queued step.
+- A tile whose pipe gives no reply simply does not move: `KeyDispatch.seek`
+  returns its label the way `send_all` does, and the poll loop ignores the
+  result — a missed step is not worth interrupting the run for.
 
 ---
 

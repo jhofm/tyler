@@ -249,12 +249,26 @@ class TestVideoRenderer(unittest.TestCase):
         self.assertFalse(exts & (STILLS - {"gif"}))
         self.assertIn("gif", exts)
 
-    def test_loops_one_file_and_starts_mid_file(self):
-        argv = VideoRenderer().command(item("clip.mp4", 1920, 1080), Rect(0, 0, 640, 360),
-                                       cfg(), "abc12345")
-        self.assertIn("--loop-file=inf", argv)
-        self.assertIn("--start=50%", argv)
-        self.assertEqual([a for a in argv[1:] if not a.startswith("--")], ["clip.mp4"])
+    def test_loops_one_file_and_starts_at_a_drawn_offset(self):
+        """§11: every tile draws its own start offset in [0, 90] %, so two
+        tiles do not open on the same frame - and the draw is the per-tile
+        command, not one offset shared by the renderer."""
+        renderer = VideoRenderer()
+        drawn = []
+        for _ in range(20):
+            argv = renderer.command(item("clip.mp4", 1920, 1080),
+                                    Rect(0, 0, 640, 360), cfg(), "abc12345")
+            self.assertIn("--loop-file=inf", argv)
+            starts = [a for a in argv if a.startswith("--start=")]
+            self.assertEqual(len(starts), 1, f"no --start in {argv}")
+            pct = starts[0][len("--start="):-1]
+            self.assertTrue(pct.isdigit(), f"--start={starts[0]} is not a percent")
+            self.assertTrue(0 <= int(pct) <= 90, f"start {pct}% outside [0, 90]")
+            drawn.append(pct)
+            self.assertEqual([a for a in argv[1:] if not a.startswith("--")],
+                             ["clip.mp4"])
+        self.assertGreater(len(set(drawn)), 1,
+                           "20 draws all landed on one offset - not random")
 
     def test_no_extra_slideshow_flags(self):
         argv = VideoRenderer().command(item("clip.mp4", 1920, 1080), Rect(0, 0, 640, 360),

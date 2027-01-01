@@ -30,7 +30,7 @@ three kept the window open past 12 s. That is how `mpv-slideshow` passes its sli
 | `--loop-playlist=<N\|inf\|no>` | int, `inf`, `no` | no | "Loop the whole playlist N times. `inf` means forever, `no` means normal playback. `--loop` and `--loop=yes` mean the same as `--loop-playlist=inf` for backwards compatibility." | `mpv-slideshow` tiles replay their slide list forever. |
 | `--image-display-duration=<seconds\|inf>` | seconds, `inf` | 5 | "If the current file is an image, play the image for the given amount of seconds (default: 5). `inf` means the file is kept open forever (until the user stops playback manually). … This affects image files, which are defined as having only 1 video frame and no audio." | `mpv-slideshow` sets it to `slide-duration` (default 1 s). `mpv-video` passes `inf` as a guard: a file reaching it has more than one frame, but a config that lists stills there anyway would otherwise close the tile after mpv's 5 s default. Measured on the target machine: a **single-frame** GIF is an image — `--image-display-duration=2` exited in 3.27 s and `=6` in 6.64 s (≈1.4 s is window teardown), so `mpv-slideshow` times GIF slides with it; an **animated** GIF is video — a 1.2 s GIF exited in 1.8 s with no loop flag and stayed open past 6 s with `--loop-file=inf`, so it is covered by the loop flag instead. |
 | `--mute=<yes\|no>` | `yes`, `no` | no | "Set startup audio mute status (default: no)." | Every tile is muted in V1. |
-| `--start=<time\|percentage>` | seconds, `NN%`, `-NN%`, `SS:MM` | 0 | "Seek to this position when the file is loaded. … A percentage is relative to the total duration … Negative percentages are relative to the end of the file." | Tiles start mid-file (`--start=50%`) so neighbouring tiles are not all showing their opening frames; with `--loop-file=inf` the loop stays seamless. |
+| `--start=<time\|percentage>` | seconds, `NN%`, `-NN%`, `SS:MM` | 0 | "Seek to this position when the file is loaded. … A percentage is relative to the total duration … Negative percentages are relative to the end of the file." | Each tile starts at its own randomly drawn offset in [0, 90] % (`--start=<0-90>%`), so neighbouring tiles are not all showing their opening frames (§11); with `--loop-file=inf` the loop stays seamless. |
 | `--title=<string>` | any string | – | "Set the window title. This is used for the video window, and if possible, also sets the audio stream title. Properties are expanded." | Diagnostic label per tile (`tyler-<id>`); invisible since the title bar is hidden. |
 | `--input-ipc-server=<path>` | path or pipe name | – | "Enable the IPC support and create the listening socket at the given path. … On Windows, named pipes are used, so the path refers to the pipe namespace." | Gives every tile a control channel, which is how ESC stops it (§12b). Measured: mpv 0.35.0 created the pipe at startup and closed it on exit; a client connecting to `\\.\pipe\tyler-<pid>-<x>x<y>` before mpv has created it gets `FileNotFoundError`, so the connection is lazy. |
 
@@ -57,7 +57,9 @@ three kept the window open past 12 s. That is how `mpv-slideshow` passes its sli
 
 Commands are one JSON object per line on the pipe; mpv answers on the same handle,
 interleaved with its own `{"event": …}` notifications, so a reply is identified by the
-`request_id` echoed back. Measured with a looping video tile (mpv 0.35.0):
+`request_id` echoed back. Measured: a second client can connect while the first still
+holds the pipe — the functional suite reads `percent-pos` this way while tyler keeps a
+tile's pipe open. Measured with a looping video tile (mpv 0.35.0):
 
 | Sent | Reply | Effect |
 |---|---|---|
@@ -65,6 +67,7 @@ interleaved with its own `{"event": …}` notifications, so a reply is identifie
 | `{"command":["get_property"],"name":"idle"}` | `{"data":false,"error":"success"}` | nothing |
 | `{"command":["keypress","ESC"]}` | `{"data":true,"error":"success"}` | no effect — ESC is bound to nothing by default |
 | `{"command":["quit"]}` | `{"error":"success"}` then `{"event":"player-exit","code":0}` | tile exits, code **0**, in ~0.5 s |
+| `{"command":["seek",-10,"relative-percent"]}` | `{"data":null,"error":"success"}` | steps the play position 10 % of the duration backward from where it is (§12e; `relative-percent` and `absolute-percent` both work). The target snaps back to the previous keyframe (floor): with the fixture encoder's default GOP — a single keyframe at 0 in every multi-second file — every seek landed at 0, so the fixtures now encode with `-g 2` (a keyframe every two frames), and a -10 % step then landed within 3 % of target. Measured with mpv 0.42. |
 
 `quit` and `proc.terminate()` are distinguishable by exit code: quit gives 0, terminate
 gives 1. That is what `tests/functional/test_exit_key.py` asserts to prove the tiles were

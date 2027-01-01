@@ -25,8 +25,8 @@ sys.path.insert(0, ROOT)
 
 import src.mode_run as run_mode
 from src.config import load_config
-from src.exit_hook import KeyDispatch, KeyboardHook
-from src.mpv_ipc import IpcClient, ipc_pipe
+from src.exit_hook import KeyDispatch, KeyboardHook, VK_LEFT, VK_RIGHT
+from src.mpv_ipc import IpcClient, PIPE_PREFIX, REPLY_TIMEOUT, ipc_pipe
 from src.renderers import _mpv_base
 
 user32 = ctypes.windll.user32
@@ -45,6 +45,11 @@ WINDOW_TIMEOUT = 10
 # ones retired). A healthy relayout takes a few seconds; this only bounds a stuck
 # one so the case cannot hang the suite.
 RELAYOUT_TIMEOUT = 30
+# Upper bound on waiting for a LEFT/RIGHT press to move a tile (§12e): the
+# poll loop drains at most one POLL_SECONDS (1 s) late, so this only bounds a
+# wedged pipe - the case cannot hang the suite on a seek that never lands.
+SEEK_TIMEOUT = 6
+SEEK_SETTLE = 0.4        # grace after pausing and seeding a tile's position
 # Spec §15 item 9: everything is gone within ~5 s of the stop press. The
 # shutdown monitor measures from the press itself - not from run()'s return -
 # and fails the case when players or windows outlive this deadline.
@@ -238,9 +243,9 @@ def main() -> int:
     args = parser.parse_args()
 
     spawned, pipes = [], []
-    launches = []            # (rect, item.path) per launched tile, in launch order
+    launches = []            # (rect, item.path, item.renderer) per tile, launch order
     facts = {"paused": [], "presses": 0, "alive_after_unbound": None,
-             "focus_error": None, "relayout": None}
+             "focus_error": None, "relayout": None, "seek": None}
     # The shutdown measurement: pressed = monotonic timestamp of the stop
     # press, gone_at = when the last player and window disappeared,
     # missed = what was still up when the deadline passed.
@@ -256,10 +261,24 @@ def main() -> int:
         proc = original_launch(renderer, item, rect, cfg, tile_id, **kwargs)
         spawned.append(proc)
         pipes.append(ipc_pipe(tile_id))
-        launches.append((rect, item.path))
+        launches.append((rect, item.path, item.renderer))
         return proc
 
     _mpv_base.MpvRenderer.launch = traced
+
+    # Every command written to a pipe is recorded with its pipe, so the seek
+    # case can prove which tiles were addressed (§12e). This also logs the
+    # driver's own probes; the case filters for the relative-percent seeks
+    # tyler sends, not the absolute-percent seed it sends itself.
+    send_log = []
+    original_send = IpcClient.send
+
+    def traced_send(self, command, timeout=REPLY_TIMEOUT):
+        reply = original_send(self, command, timeout)
+        send_log.append((self.pipe, tuple(command)))
+        return reply
+
+    IpcClient.send = traced_send
 
     if args.case == "no_pipe":
         _mpv_base.MpvRenderer.ipc = lambda self, tile_id: UnreachableIpc(
@@ -293,6 +312,86 @@ def main() -> int:
             time.sleep(0.25)
         return None
 
+    def pipe_key(pipe):
+        """Bare pipe name: `ipc_pipe()` returns one, `IpcClient` prepends the
+        `\\\\.\\pipe\\` namespace prefix, so both sides must be reduced to the
+        bare name before they are compared."""
+        return pipe[len(PIPE_PREFIX):] if pipe.startswith(PIPE_PREFIX) else pipe
+
+    def act_seek():
+        """LEFT/RIGHT seek case (§12e).
+
+        Every tile is paused and the video tiles seeded at 50 %, then LEFT and
+        RIGHT are pressed through the hook and the positions the tiles actually
+        report afterwards are measured: video tiles must step ~10 % of their
+        duration per press, and the seek commands must have gone to video
+        pipes only - a slideshow tile is never addressed. The hook is global,
+        so the presses need no focused window.
+        """
+        if not wait_for_tiles():
+            return
+        video, slides = [], []
+        for (_rect, _path, renderer), pipe in zip(launches, pipes):
+            (video if renderer == "mpv-video" else slides).append(pipe)
+
+        def position(pipe):
+            client = IpcClient(pipe)
+            if not client.connect(attempts=3):
+                return None
+            try:
+                reply = client.send(("get_property", "percent-pos"), timeout=1.0)
+                return reply.get("data") if reply else None
+            finally:
+                client.close()
+
+        # Pause everything and seed the video tiles at a known position, so
+        # the measured step is the press alone - not playback drift. The pipe
+        # accepts a second client while tyler's own is open (measured), and
+        # tyler's lazy client connects after this.
+        for pipe in video + slides:
+            client = IpcClient(pipe)
+            if client.connect(attempts=3):
+                client.send(("set_property", "pause", True), timeout=1.0)
+                client.close()
+        for pipe in video:
+            client = IpcClient(pipe)
+            if client.connect(attempts=3):
+                client.send(("seek", 50, "absolute-percent"), timeout=1.0)
+                client.close()
+        time.sleep(SEEK_SETTLE)
+        before = [position(p) for p in video]
+        slides_before = [position(p) for p in slides]
+
+        def press_and_wait(vk, previous):
+            """Inject `vk`, wait until every video tile moved, report positions."""
+            inject(vk)
+            deadline = time.time() + SEEK_TIMEOUT
+            while time.time() < deadline:
+                now = [position(p) for p in video]
+                if all(n is not None and o is not None and abs(n - o) > 0.5
+                       for n, o in zip(now, previous)):
+                    return now
+                time.sleep(0.1)
+            return [position(p) for p in video]
+
+        after_left = press_and_wait(VK_LEFT, before)
+        after_right = press_and_wait(VK_RIGHT, after_left)
+        facts["seek"] = {
+            "video_count": len(video),
+            "slide_count": len(slides),
+            "before": before,
+            "after_left": after_left,
+            "after_right": after_right,
+            "slides_before": slides_before,
+            "slides_after": [position(p) for p in slides],
+            "video_pipes": sorted(pipe_key(p) for p in video),
+            "seek_pipes": sorted({pipe_key(pipe) for pipe, cmd in send_log
+                                  if cmd[0] == "seek"
+                                  and cmd[2] == "relative-percent"}),
+        }
+        stop["pressed"] = time.monotonic()
+        inject(VK_Q)
+
     def act_space():
         """SPACE relayout case (§12d).
 
@@ -321,7 +420,7 @@ def main() -> int:
         # never moved onto its rect would be invisible, and no other recorded
         # fact here would notice.
         rect_errors = []
-        for (rect, _path), proc in zip(launches[len(initial):], relayout):
+        for (rect, _path, _renderer), proc in zip(launches[len(initial):], relayout):
             hwnd = run_mode.find_window_by_pid(proc.pid)
             got = window_rect(hwnd) if hwnd else None
             want = (rect.x, rect.y, rect.w, rect.h)
@@ -333,7 +432,7 @@ def main() -> int:
             relayout search itself compares (run.layout_signature, §12d). Two
             batches with equal sorted pairs are the same media in the same
             rects, whatever the process and pipe counts say."""
-            return sorted([r.x, r.y, r.w, r.h, path] for r, path in batch)
+            return sorted([r.x, r.y, r.w, r.h, path] for r, path, _ in batch)
 
         facts["relayout"] = {
             "initial_count": len(initial),
@@ -381,6 +480,9 @@ def main() -> int:
     def act():
         if args.case == "space":
             act_space()
+            return
+        if args.case == "seek":
+            act_seek()
             return
         if args.case == "space_stop":
             act_space_stop()
@@ -508,6 +610,7 @@ def main() -> int:
             "alive_after_unbound": facts["alive_after_unbound"],
             "focus_error": facts["focus_error"],
             "relayout": facts["relayout"],
+            "seek": facts["seek"],
             "shutdown_on_time": on_time,
             "shutdown_seconds": (round(stop["gone_at"] - pressed, 2)
                                  if on_time else None),

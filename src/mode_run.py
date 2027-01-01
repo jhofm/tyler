@@ -5,7 +5,7 @@ Nothing here probes media: the pool comes from the cache files `scan` wrote (§8
 """
 from __future__ import annotations
 
-from collections import Counter
+from collections import Counter, deque
 
 import ctypes
 from ctypes import wintypes
@@ -34,7 +34,7 @@ from src.config import (
     warn,
 )
 from src.exit_hook import (STOP_DEADLINE, KeyboardHook, KeyDispatch, VK_ESCAPE,
-                           VK_Q, VK_SPACE)
+                           VK_LEFT, VK_Q, VK_RIGHT, VK_SPACE)
 from src.media import MediaItem, Rect, path_key, top_dirs
 from src.tiles import TileRegistry
 
@@ -51,6 +51,10 @@ POLL_SECONDS = 1.0
 # to create its window.
 RELAYOUT_ATTEMPTS = 10
 WINDOW_TIMEOUT = 10.0
+
+# §12e: LEFT/RIGHT step every seekable tile's play position by this many percent
+# of its duration, in whichever direction the key points.
+SEEK_STEP_PERCENT = 10.0
 
 
 class RECT(ctypes.Structure):
@@ -846,7 +850,8 @@ def run(cfg: Config, dry_run: bool, verbose: bool, seed: int | None) -> int:
         # still leave shutdown able to terminate the process.
         registry.attach_process(tile_id, proc)
         instance = dispatch.add_instance(tile_id, proc, renderer.terminate, tile_label(item),
-                                         cleanup=getattr(renderer, "cleanup", None))
+                                         cleanup=getattr(renderer, "cleanup", None),
+                                         seekable=getattr(renderer, "seekable", False))
         instance.ipc = tile_ipc(renderer, tile_id)
         registry.attach_ipc(tile_id, instance.ipc)
 
@@ -862,6 +867,17 @@ def run(cfg: Config, dry_run: bool, verbose: bool, seed: int | None) -> int:
         if relayout_active:
             return
         relayout_request.set()
+
+    # §12e: LEFT/RIGHT step the video tiles' play position. Like the relayout
+    # key, the handler only queues on the pump thread - the IPC sends run on the
+    # main thread, so a tile whose pipe is slow cannot stall the hook, and
+    # presses that land between polls accumulate instead of being dropped.
+    pending_seeks = deque()
+
+    def make_seek_handler(step):
+        def on_seek_key(event, d):
+            pending_seeks.append(step)
+        return on_seek_key
 
     def do_relayout():
         """Replace the running tiles with a freshly sampled, distinct layout (§12d).
@@ -1045,6 +1061,8 @@ def run(cfg: Config, dry_run: bool, verbose: bool, seed: int | None) -> int:
     for key in (VK_ESCAPE, VK_Q):
         dispatch.bind(key, on_stop_key)
     dispatch.bind(VK_SPACE, on_relayout_key)
+    dispatch.bind(VK_LEFT, make_seek_handler(-SEEK_STEP_PERCENT))
+    dispatch.bind(VK_RIGHT, make_seek_handler(SEEK_STEP_PERCENT))
     previous_sigint = signal.getsignal(signal.SIGINT)
     signal.signal(signal.SIGINT, on_sigint)
 
@@ -1085,8 +1103,11 @@ def run(cfg: Config, dry_run: bool, verbose: bool, seed: int | None) -> int:
         failures = 0
 
         print(f"tyler: {len(tiles)} tiles running, SPACE to reshuffle, "
+              f"LEFT/RIGHT to seek the video tiles, "
               f"ESC, Q or Ctrl+C to stop")
         while not stop_requested:
+            while pending_seeks:
+                dispatch.seek(pending_seeks.popleft())
             if relayout_request.is_set() and not relayout_active:
                 relayout_request.clear()
                 relayout_active = True

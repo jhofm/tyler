@@ -133,7 +133,7 @@ The exact mpv command lines and flags for both renderers, geometry mapping, and 
 
 ## 12. Lifecycle & failure handling
 
-The poll loop and failure budget, the ESC/Q exit-key hook (§12a), IPC-first tile stopping (§12b), `--dry-run` output (§12c), and the SPACE relayout key (§12d).
+The poll loop and failure budget, the ESC/Q exit-key hook (§12a), IPC-first tile stopping (§12b), `--dry-run` output (§12c), the SPACE relayout key (§12d), and the LEFT/RIGHT seek keys (§12e).
 [Full chapter → subspecs/lifecycle_and_failure_handling.md](subspecs/lifecycle_and_failure_handling.md)
 
 ## 13. Renderer plugin contract
