@@ -57,6 +57,7 @@ Read the cache file for each resolved top directory:
 - missing cache file → warning, skip that directory.
 - missing `# root=` header, or a recorded root that does not match the resolved top directory → exit 3; do not use that cache.
 - drop lines whose dimensions cannot be parsed, and lines with a malformed relpath (§8).
+- when the entry that named the top was a *file* (not a directory), only that file enters the pool — a run started from one or more media files tiles only those files, never the rest of their folder (§4a, §16f); a directory entry tiles the whole folder.
 - deduplicate by **absolute path under the OS's own case rule** (`root + relpath`, compared with `os.path.normcase`: case-insensitive on Windows, but `Straße` and `Strasse` stay distinct); first config entry wins, later duplicates warned and dropped.
 - if every directory was skipped or empty → exit 3 (the pool is empty, so nothing can be tiled).
 

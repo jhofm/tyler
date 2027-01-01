@@ -40,7 +40,8 @@ relevant section before changing behaviour, and keep in sync.
   `load_config(path, media_paths=None)` → `Config`, `ensure_default_config()` (scaffold
   written only if the default path is absent). Probing parallelism: `scan.workers`.
 - Any number of positional `path` arguments override `media-paths` for that invocation
-  only. In `run` mode they are scanned first (`tyler.py` main), so `run <path>...` writes
+  only — a file argument tiles only that file, a directory argument the whole
+  folder. In `run` mode they are scanned first (`tyler.py` main), so `run <path>...` writes
   a cache before tiling; without any, `run` never scans. Nonexistent `path` → exit 1
   (`resolve_targets`); an invalid config entry is only a warning + skip. (spec §4a)
 

@@ -1,4 +1,5 @@
 """Scan mode (docs/tyler-spec.md §9): walk each top directory, probe every candidate
+(only the named files, when the top came from file entries),
 file with ffprobe, and write one cache file per top directory.
 
 `scan` is the only code that touches ffprobe; the run mode reads the caches this
@@ -27,7 +28,7 @@ from src.config import (
     require_on_path,
     warn,
 )
-from src.media import MediaItem, path_key, ratio_label, top_dirs
+from src.media import MediaItem, explicit_by_top, path_key, ratio_label, top_dirs
 
 
 # A concurrent reader - a `run` loading the cache, an antivirus scan, an
@@ -290,6 +291,7 @@ def scan(cfg: Config, refresh: bool, verbose: bool) -> int:
     # entry point (CLI or in-process caller) has it.
     cfg.ffprobe_path = require_on_path("ffprobe", "scan")
     tops = top_dirs(cfg.media_paths)
+    explicit = explicit_by_top(cfg.media_paths)
     if not tops:
         fail(EXIT_NOTHING, "no existing media-paths entry to scan")
     os.makedirs(cfg.scan.cache_dir, exist_ok=True)
@@ -300,7 +302,7 @@ def scan(cfg: Config, refresh: bool, verbose: bool) -> int:
     # other scan published in between. Readers need no lock: every cache file
     # is replaced atomically (§8), so a reader sees exactly one complete version.
     with cache_dir_lock(cfg.scan.cache_dir):
-        totals = _scan_tops(cfg, refresh, verbose, tops)
+        totals = _scan_tops(cfg, refresh, verbose, tops, explicit)
     if totals["candidates"] == 0:
         fail(EXIT_NOTHING, "no supported media files found in any media path")
     print(f"total: {totals['candidates']} candidates, {totals['entries']} entries, "
@@ -308,7 +310,8 @@ def scan(cfg: Config, refresh: bool, verbose: bool) -> int:
     return EXIT_OK
 
 
-def _scan_tops(cfg: Config, refresh: bool, verbose: bool, tops: list) -> dict:
+def _scan_tops(cfg: Config, refresh: bool, verbose: bool, tops: list,
+               explicit: dict | None = None) -> dict:
     """Walk every top directory and publish its cache. The caller holds the
     cache-directory lock (§9a)."""
 
@@ -334,7 +337,15 @@ def _scan_tops(cfg: Config, refresh: bool, verbose: bool, tops: list) -> dict:
     try:
         for top in tops:
             path = cache_file(cfg.scan.cache_dir, top)
-            candidates = collect_candidates(top, cfg.scan.max_depth, exts)
+            selected = (explicit or {}).get(path_key(top))
+            if selected is not None:
+                # A file entry names exactly that file, not the folder:
+                # probe only the named files; the cache keeps the rest.
+                candidates = [p for p in selected
+                              if os.path.isfile(p) and
+                              os.path.splitext(p)[1].lower().lstrip('.') in exts]
+            else:
+                candidates = collect_candidates(top, cfg.scan.max_depth, exts)
             candidate_rels = [os.path.relpath(abspath, top) for abspath in candidates]
             entries = read_cache(path)
             recorded = cache_root(path)

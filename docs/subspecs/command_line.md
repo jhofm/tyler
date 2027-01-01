@@ -6,7 +6,7 @@ py tyler.py <mode> [path...] [flags]     mode ∈ {scan, run, setup}
 
 | Flag | Mode | Meaning | Default | Invalid value → |
 |---|---|---|---|---|
-| `path` (positional, repeatable) | both | Media directories (or files inside them) to scan/run **instead of** the config's `media-paths`; any number may be given, duplicates (case-insensitively) are dropped; `~` expands, each path is made absolute against the current working directory | use the config's `media-paths` | a path does not exist → exit 1 |
+| `path` (positional, repeatable) | both | Media directories (a file entry tiles only that file, never its folder) to scan/run **instead of** the config's `media-paths`; any number may be given, duplicates (case-insensitively) are dropped; `~` expands, each path is made absolute against the current working directory | use the config's `media-paths` | a path does not exist → exit 1 |
 | `--config PATH` | both | Config file to use | `~/.tyler/config.yml` (§6a) | missing/unreadable file, or a required key missing/empty → exit 2 |
 | `--refresh` | scan | Re-probe every file even when a cache line already exists | off | – |
 | `--tile-min N` | run | Lower bound on tile count | config `tile-min` (6) | not an int, or outside 1..60 → exit 1 |
@@ -50,7 +50,8 @@ The paths replace `media-paths` for that invocation only; every other config key
 (renderers, layout, scan) still applies, and the cache file for each directory is
 the one §7 names.
 
-- **`scan <path>...`** — walks those directories only, ignoring the config's `media-paths`.
+- **`scan <path>...`** — walks those directories only, ignoring the config's `media-paths`; a file argument probes only that file, and the cache keeps the rest of its folder (§9b).
+- **`run <file>...`** — tiles only the named files: the implicit scan probes exactly those files, and the pool is restricted to them, so `run` on one or more media files never tiles the rest of their folder.
 - **`run <path>...`** — creates the default config if `--config` is absent and the default
   does not exist yet (§6b), scans those directories (honouring `--refresh`), then runs on
   them. This is the whole first-run setup in one command:
