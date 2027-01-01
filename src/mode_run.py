@@ -5,6 +5,8 @@ Nothing here probes media: the pool comes from the cache files `scan` wrote (§8
 """
 from __future__ import annotations
 
+from collections import Counter
+
 import ctypes
 from ctypes import wintypes
 import os
@@ -607,22 +609,34 @@ def tile_label(item: MediaItem) -> str:
 
 
 def pick_count(pool: list, tile_min: int, tile_max: int) -> int:
+    """Draw the tile count (§10.3): random in [tile_min, tile_max], never clamped
+    to the pool - a tileset smaller than tile-min keeps the drawn count, and the
+    missing tiles are filled with repeats (§10.4)."""
     if not pool:
         fail(EXIT_NOTHING,
             "nothing to place: no scanned file ended up in a tile "
             "(check scan.file-extensions and the renderers' min-images)")
     n = random.randint(tile_min, tile_max)
-    if n > len(pool):
-        n = len(pool)
     if n < 1:
         fail(EXIT_NOTHING, "tile count resolved to zero")
     return n
 
 
 def select(pool: list, n: int) -> list:
+    """Weighted sample of `n` tiles (§10.4).
+
+    Draws are weighted sampling without replacement, so while unused items
+    remain every pick is distinct. When the pool runs dry (`n` above
+    `len(pool)`: the tileset is smaller than the drawn tile count) each
+    further pick starts a fresh weighted pass over the whole pool and items
+    repeat; the first pass is a permutation of the pool, so every file plays
+    at least once however large `n` is.
+    """
     remaining = list(pool)
     selected = []
     for _ in range(n):
+        if not remaining:
+            remaining = list(pool)
         total = sum(item.weight for item in remaining)
         if total <= 0:
             pick = random.choice(remaining)
@@ -676,8 +690,14 @@ def validate_rects(rects, W: int, H: int, n: int) -> list:
 
 
 def strict_aspect_pass(rects, selected, pool) -> None:
-    """Swap a sampled item for an unused pool item that matches its rect exactly."""
-    used = {item.path for item in selected}
+    """Swap a sampled item for an unused pool item that matches its rect exactly.
+
+    `used` counts how many rects hold each path, because a repeated tileset
+    (§10.4) can place one file in several rects: a file stays used - and out
+    of the swap search - until every rect holding it is swapped away, so the
+    pass never adds a second placement of a file another tile still holds.
+    """
+    used = Counter(item.path for item in selected)
     order = {item.path: i for i, item in enumerate(pool)}
     for index in sorted(range(len(rects)), key=lambda k: (rects[k].y, rects[k].x)):
         rect, item = rects[index], selected[index]
@@ -685,14 +705,14 @@ def strict_aspect_pass(rects, selected, pool) -> None:
             continue
         best = None
         for candidate in pool:
-            if candidate.path in used:
+            if used[candidate.path] > 0:
                 continue
             if rect.w * candidate.height == rect.h * candidate.width:
                 if best is None or (candidate.weight, -order[candidate.path]) > (best.weight, -order[best.path]):
                     best = candidate
         if best is not None:
-            used.discard(item.path)
-            used.add(best.path)
+            used[item.path] -= 1
+            used[best.path] += 1
             selected[index] = best
 
 
@@ -1094,8 +1114,10 @@ def run(cfg: Config, dry_run: bool, verbose: bool, seed: int | None) -> int:
                     if stop_requested:
                         break
                     if not unused:
-                        shutdown()
-                        fail(EXIT_RUNTIME, "no unused media left to replace a dead tile")
+                        # §10.4: a repeated tileset has every pool item on
+                        # screen, so the replacement is drawn from the whole
+                        # pool again - the dead tile's own media may return.
+                        unused = list(pool)
                     replacement = max(unused, key=lambda i: (i.weight, -order[i.path]))
                     unused.remove(replacement)
                     cleanup = getattr(tile["renderer"], "cleanup", None)

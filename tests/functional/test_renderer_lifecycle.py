@@ -280,10 +280,59 @@ class TestFailureHandling(RendererLifecycleTest):
         self.assertEqual([p for _, p, _ in self.stub.started].count(killed_path), 1,
                          "the killed file was relaunched")
 
-    def test_the_failure_budget_exits_5_when_the_pool_runs_out(self):
+    def test_endless_deaths_end_at_the_failure_budget(self):
+        """§12: a dead tile is always replaceable - when the unused pool is empty
+        the pool is replenished (§10.4 repeats), so only the budget ends the run.
+        The budget is lowered here: five stub tiles die per poll cycle, and the
+        real 100-failure budget is pinned by the large-pool case below."""
         self.stub.lifetime = 0.3
+        run_mode.MAX_FAILURES = 12
+        self.addCleanup(setattr, run_mode, "MAX_FAILURES", 100)
         self.assertEqual(self.run_exit_code(2), 5)
-        self.assertGreater(self.stub.launches, 1, "no retry attempts were made")
+        # 5 tiles launch, then every death is replaced until the 12th failure
+        # trips the budget: 5 + (12 - 1) launches.
+        self.assertEqual(self.stub.launches,
+                         self.config.layout.tile_max + run_mode.MAX_FAILURES - 1)
+
+    def test_a_repeated_tileset_replaces_a_dead_tile_with_the_same_media(self):
+        """§12 step 5 with a §10.4 tileset: every pool item is already on screen,
+        so the dead tile's replacement is drawn from the whole pool again - the
+        tileset's only media returns, instead of the run ending."""
+        only = [MediaItem("only.mp4", 1600, 900, "16:9", 0.5, None)]
+        original_pool = run_mode.load_pool
+        run_mode.load_pool = lambda cfg, tops, renderers: list(only)
+        self.addCleanup(setattr, run_mode, "load_pool", original_pool)
+
+        def kill_then_stop():
+            try:
+                if not self._wait_cancellable(self.stub.first_launch.is_set,
+                                              FIRST_LAUNCH_TIMEOUT):
+                    if not self._worker_cancel.is_set():
+                        self._worker_error = "the first tile never launched"
+                    return
+                killed_rect = self.stub.started[0][0]
+                self.stub.started[0][2].kill()
+                replaced = self._wait_cancellable(
+                    lambda: any(rect == killed_rect for rect, _, _ in self.stub.started[1:]),
+                    REPLACE_TIMEOUT)
+                if not replaced and not self._worker_cancel.is_set():
+                    self._worker_error = "the dead tile was never replaced"
+            finally:
+                if not self._worker_cancel.is_set():
+                    signal.raise_signal(signal.SIGINT)
+
+        self._signal_thread = threading.Thread(target=kill_then_stop, daemon=True)
+        self._signal_thread.start()
+        code = self.run_exit_code(5)
+        time.sleep(0.5)
+        self.assertIsNone(self._worker_error, "the interrupt worker failed")
+        self.assertEqual(code, 0, "Ctrl+C must exit 0")
+
+        killed_rect, killed_path, _ = self.stub.started[0]
+        in_that_rect = [path for rect, path, _ in self.stub.started if rect == killed_rect]
+        self.assertGreaterEqual(len(in_that_rect), 2, "the dead tile was never replaced")
+        self.assertEqual(in_that_rect[1], killed_path,
+                         "the only media of a repeated tileset must come back")
 
     def test_the_budget_is_finite_even_with_a_large_pool(self):
         big_pool = [MediaItem(f"M{i}.mp4", 1600, 900, "16:9", 0.5, None)

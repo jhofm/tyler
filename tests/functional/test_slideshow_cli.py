@@ -156,8 +156,9 @@ class TestSlideshowCli(unittest.TestCase):
         self.assertIn("unrecognized", out)
 
     def test_two_renderers_split_the_media_between_them(self):
-        # tile-min/tile-max above the pool size makes every tile get placed, so the
-        # split between the two renderers is observable rather than a sampling luck.
+        # tile-min above the pool size places every tile (the excess repeats media,
+        # §10.4), so the split between the two renderers is observable rather than
+        # a sampling luck.
         conf = write_config("both.yml",
             f"media-paths:\n  - {rel(MEDIA)}\n"
             "renderers:\n  - type: mpv-video\n    file-extensions: [mp4]\n"
@@ -204,8 +205,8 @@ class TestSlideshowCli(unittest.TestCase):
         self.assertFalse(any("--loop-file=inf" in l for l in commands), out)
 
     def test_only_accepts_repeated_names_and_underscore_spelling(self):
-        # tile-min/tile-max above the pool size places every tile, so both loop
-        # flags are observable rather than a sampling luck.
+        # tile-min above the pool size places every tile (the excess repeats media,
+        # §10.4), so both loop flags are observable rather than a sampling luck.
         conf = write_config("onlyboth.yml",
             f"media-paths:\n  - {rel(MEDIA)}\n"
             "renderers:\n  - type: mpv-video\n    file-extensions: [mp4]\n"

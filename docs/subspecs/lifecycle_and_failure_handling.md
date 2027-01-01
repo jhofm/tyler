@@ -10,12 +10,16 @@ After launching all tiles:
      to a replacement; shutdown takes precedence over recovery.
   2. `failures += 1`
   3. if `failures == 100` → print a message and exit 5 (checked after stop precedence,
-     so a run that dies on the 100th failure reports the budget, not an empty pool).
+     so a run whose tiles keep dying reports the budget rather than looping forever).
   4. pick the highest-weight item in the unused pool and launch it in the **same rect**;
-     the dead item is never reused. The tile record's process handle is replaced by the
-     new one, so the next poll, the playlist cleanup and `shutdown()` act on the process
-     that is actually running — not on the handle of the tile that died.
-  5. if the unused pool is empty → exit 5.
+     while unused items remain, the dead item is not reused. The tile record's process
+     handle is replaced by the new one, so the next poll, the playlist cleanup and
+     `shutdown()` act on the process that is actually running — not on the handle of
+     the tile that died.
+  5. if the unused pool is empty — a repeated tileset (§10.4) has every pool item on
+     screen — the pool is replenished and the highest-weight item is drawn from it
+     again, so the dead tile's own media may return; only the 100-failure budget
+     (step 3) ends the run.
 - `Ctrl+C` (SIGINT) → shutdown as in §12b, then exit 0.
 - `ESC` or `Q` anywhere → the same shutdown (§12a). No other signal handling is
   specified in V1.
@@ -158,7 +162,8 @@ own pause — an expected consequence of intercepting the key.
   a second press cannot start a concurrent one; presses during a relayout are
   ignored and the flag is cleared when it finishes.
 - The new selection is drawn exactly like the first: `select` samples the whole
-  pool (weighted, without replacement) for the same tile count. `pack` is
+  pool (weighted, §10.4 — without replacement while unused items remain, and a
+  repeated tileset repeats again) for the same tile count. `pack` is
   deterministic — the same tiles always pack to the same rects — so a candidate is
   only accepted when its layout differs from the one on screen (a sorted
   `(rect, media)` fingerprint). Up to 10 fresh samples are taken; if none differs
