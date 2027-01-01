@@ -387,7 +387,7 @@ def main() -> int:
             "video_pipes": sorted(pipe_key(p) for p in video),
             "seek_pipes": sorted({pipe_key(pipe) for pipe, cmd in send_log
                                   if cmd[0] == "seek"
-                                  and cmd[2] == "relative-percent"}),
+                                  and cmd[2] in {"absolute", "relative-percent"}}),
         }
         stop["pressed"] = time.monotonic()
         inject(VK_Q)

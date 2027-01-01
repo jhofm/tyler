@@ -103,12 +103,14 @@ def explicit_by_top(paths: list) -> dict:
     scan and the run pool to exactly those files — sending one or more media
     files to `tyler run` tiles only those files, never the rest of the folder.
     """
-    unrestricted, files = set(), {}
+    unrestricted, files, seen_files = set(), {}, set()
     for raw in paths:
         p = os.path.abspath(os.path.expanduser(raw))
+        key = path_key(p)
         if os.path.isdir(p):
-            unrestricted.add(path_key(p))
-        elif os.path.isfile(p):
+            unrestricted.add(key)
+        elif os.path.isfile(p) and key not in seen_files:
+            seen_files.add(key)
             files.setdefault(path_key(os.path.dirname(p)), []).append(p)
     for key in unrestricted:
         files.pop(key, None)

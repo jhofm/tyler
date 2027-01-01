@@ -533,11 +533,12 @@ def load_pool(cfg: Config, tops: list, renderers: dict,
         if not entries:
             warn(f"cache {path} contains no usable lines")
             continue
+        selected = (explicit or {}).get(path_key(top))
+        selected_keys = None if selected is None else {path_key(p) for p in selected}
         for rel, item in entries.items():
             abspath = os.path.join(root, rel)
             key = path_key(abspath)
-            selected = (explicit or {}).get(path_key(top))
-            if selected is not None and key not in {path_key(p) for p in selected}:
+            if selected_keys is not None and key not in selected_keys:
                 continue  # a file entry names only itself, not the folder
             if key in seen:
                 warn(f"duplicate media across caches, keeping first: {abspath}")
