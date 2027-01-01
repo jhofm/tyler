@@ -26,6 +26,7 @@ relevant section before changing behaviour, and keep in sync.
 |`src/mode_run.py`|run mode: work area, pool, selection, rect validation, launch loop|
 |`src/exit_hook.py`|ESC (0x1B)/Q (0x51) stop hook; `KeyDispatch.stop` = mpv `quit` over IPC, fallback `renderer.terminate()`|
 |`src/mpv_ipc.py`|named-pipe JSON IPC client (`quit`, `keypress`, any command); pipe names carry the tyler pid and the tile's registry id, replies matched by `request_id`|
+|`src/mpv_messenger.py`|mpv-messenger: push display text (`show-text` ms duration, `get_property` `time-pos`) to a tile over its IPC pipe; default target topmost, then leftmost tile, centred or top-left|
 |`src/tiles.py`|`TileRegistry`: thread-safe id → {proc, hwnd, ipc, lifecycle state} for every spawned mpv instance; `new_tile_id()` draws the CSPRNG ids entries are keyed by|
 |`src/renderers/_mpv_base.py`|shared `MpvRenderer`: flag table, `command()`, `launch()`, `terminate()`, `claims()`|
 |`src/renderers/mpv_video.py`|one file per tile, `--loop-file=inf`; claims animated GIFs|

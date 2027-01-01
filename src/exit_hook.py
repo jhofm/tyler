@@ -102,10 +102,10 @@ class Instance:
     play position - set from the renderer's `seekable` contract attribute, so
     slideshow tiles are skipped.
     """
-    __slots__ = ("id", "handle", "terminate", "label", "ipc", "cleanup", "seekable")
+    __slots__ = ("id", "handle", "terminate", "label", "ipc", "cleanup", "seekable", "rect")
 
     def __init__(self, id, handle, terminate, label: str = "", ipc=None, cleanup=None,
-                 seekable: bool = False):
+                 seekable: bool = False, rect=None):
         self.id = id
         self.handle = handle
         self.terminate = terminate
@@ -113,6 +113,9 @@ class Instance:
         self.ipc = ipc
         self.cleanup = cleanup
         self.seekable = seekable
+        # The tile's screen rect (src.media.Rect), when known: the messenger
+        # uses it to find the topmost, then leftmost, live tile.
+        self.rect = rect
 
     def alive(self) -> bool:
         """True while the process is still running.
@@ -139,8 +142,8 @@ class KeyDispatch:
         self._stop_threads = []
 
     def add_instance(self, id, handle, terminate, label: str = "", ipc=None,
-                     cleanup=None, seekable: bool = False) -> Instance:
-        instance = Instance(id, handle, terminate, label, ipc, cleanup, seekable)
+                     cleanup=None, seekable: bool = False, rect=None) -> Instance:
+        instance = Instance(id, handle, terminate, label, ipc, cleanup, seekable, rect)
         self.instances[id] = instance
         return instance
 
@@ -400,6 +403,20 @@ class KeyDispatch:
         return [(instance.label or instance.id)
                 for instance in list(self.instances.values())
                 if not self.send(instance.id, command)]
+
+    def get_property(self, id, name: str):
+        """Read one mpv property (`{"command":["get_property",name]}`).
+
+        Returns the reply's `data` value, or None when the tile has no pipe
+        or mpv gave no reply. The messenger reads `time-pos` after a seek.
+        """
+        instance = self.instances.get(id)
+        if instance is None or instance.ipc is None:
+            return None
+        reply = instance.ipc.send(("get_property", name))
+        if isinstance(reply, dict) and "data" in reply:
+            return reply["data"]
+        return None
 
     def seek(self, percent: float) -> list:
         """Step every seekable tile's play position by `percent` percent (§12e).

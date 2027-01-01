@@ -39,6 +39,7 @@ from src.config import (
 from src.exit_hook import (STOP_DEADLINE, KeyboardHook, KeyDispatch, VK_ESCAPE,
                            VK_LEFT, VK_Q, VK_RIGHT, VK_SPACE)
 from src.media import MediaItem, Rect, explicit_by_top, path_key, top_dirs
+from src.mpv_messenger import MpvMessenger
 from src.tiles import TileRegistry
 
 # Measured with GetWindowRect on real mpv launches: Windows refuses a window
@@ -811,6 +812,7 @@ def run(cfg: Config, dry_run: bool, verbose: bool, seed: int | None) -> int:
     # hook on its own thread and pumps there, so the callback runs without help
     # from this loop.
     dispatch = KeyDispatch()
+    messenger = MpvMessenger(dispatch)
     hook = KeyboardHook(dispatch)
     stop_requested = False
     # Monotonic seconds of the first stop request, stamped once. The shutdown
@@ -850,7 +852,7 @@ def run(cfg: Config, dry_run: bool, verbose: bool, seed: int | None) -> int:
         # registering the in-flight tile, then shuts down through `finally`.
         request_stop()
 
-    def register_tile(tile_id, item, renderer, proc):
+    def register_tile(tile_id, item, renderer, proc, rect=None):
         # The registry is the authority on the instance: attach the child here
         # (SPAWNING -> RUNNING), then the IPC client once it exists. Tracking the
         # child before the client is created means a control-pipe failure can
@@ -858,7 +860,8 @@ def run(cfg: Config, dry_run: bool, verbose: bool, seed: int | None) -> int:
         registry.attach_process(tile_id, proc)
         instance = dispatch.add_instance(tile_id, proc, renderer.terminate, tile_label(item),
                                          cleanup=getattr(renderer, "cleanup", None),
-                                         seekable=getattr(renderer, "seekable", False))
+                                         seekable=getattr(renderer, "seekable", False),
+                                         rect=rect)
         instance.ipc = tile_ipc(renderer, tile_id)
         registry.attach_ipc(tile_id, instance.ipc)
 
@@ -976,7 +979,7 @@ def run(cfg: Config, dry_run: bool, verbose: bool, seed: int | None) -> int:
                 # §12d: staged off-screen; the reveal move below puts the
                 # window on `rect` once every replacement window is up.
                 proc = renderer.launch(item, rect, cfg, tile_id, staged=True)
-                register_tile(tile_id, item, renderer, proc)
+                register_tile(tile_id, item, renderer, proc, rect)
             except OSError as e:
                 if proc is not None:
                     renderer.terminate(proc)
@@ -1088,7 +1091,7 @@ def run(cfg: Config, dry_run: bool, verbose: bool, seed: int | None) -> int:
             proc = None
             try:
                 proc = renderer.launch(item, rect, cfg, tile_id)
-                register_tile(tile_id, item, renderer, proc)
+                register_tile(tile_id, item, renderer, proc, rect)
                 tiles.append({"id": tile_id, "rect": rect, "item": item,
                              "proc": proc, "renderer": renderer})
             except OSError as e:
@@ -1115,8 +1118,19 @@ def run(cfg: Config, dry_run: bool, verbose: bool, seed: int | None) -> int:
         while not stop_requested:
             while pending_seeks:
                 dispatch.seek(pending_seeks.popleft())
+                # §12e: the step has landed, so show each seekable tile's new
+                # position on itself, centred (§12f).
+                messenger.show_timestamps()
             if relayout_request.is_set() and not relayout_active:
                 relayout_request.clear()
+                # §12f: announce the relayout on the primary (topmost,
+                # leftmost) tile, top-left aligned, before the new tiles
+                # are sampled. `pool` is the candidate set; the tile count
+                # is drawn in [tile_min, tile_max] (§10.3).
+                messenger.push(
+                    f"creating new tileset from {len(pool)} with "
+                    f"{cfg.layout.tile_min} - {cfg.layout.tile_max} tiles.",
+                    alignment="top-left", duration=3.0)
                 relayout_active = True
                 try:
                     do_relayout()
@@ -1172,7 +1186,8 @@ def run(cfg: Config, dry_run: bool, verbose: bool, seed: int | None) -> int:
                         tile["renderer"] = tile_renderer(cfg, replacement, renderers)
                         proc = tile["renderer"].launch(replacement, tile["rect"], cfg,
                                                        tile["id"])
-                        register_tile(tile["id"], replacement, tile["renderer"], proc)
+                        register_tile(tile["id"], replacement, tile["renderer"], proc,
+                                      tile["rect"])
                         tile["proc"] = proc
                     except OSError as e:
                         if proc is not None:

@@ -61,6 +61,7 @@ src/
   mode_setup.py        # setup mode: the Explorer folder-menu registry verbs
   exit_hook.py         # ESC/Q handling: the keyboard hook and the key→action dispatch
   mpv_ipc.py           # named-pipe client for mpv's JSON IPC
+  mpv_messenger.py     # mpv-messenger: push display text to a tile over its IPC pipe (§12f)
   renderers/
     __init__.py
     _mpv_base.py       # shared launch/terminate and the flags both mpv renderers use
@@ -133,7 +134,7 @@ The exact mpv command lines and flags for both renderers, geometry mapping, and 
 
 ## 12. Lifecycle & failure handling
 
-The poll loop and failure budget, the ESC/Q exit-key hook (§12a), IPC-first tile stopping (§12b), `--dry-run` output (§12c), the SPACE relayout key (§12d), and the LEFT/RIGHT seek keys (§12e).
+The poll loop and failure budget, the ESC/Q exit-key hook (§12a), IPC-first tile stopping (§12b), `--dry-run` output (§12c), the SPACE relayout key (§12d), the LEFT/RIGHT seek keys (§12e), and the mpv-messenger (§12f): `show-text` over the IPC pipe, defaulting to the topmost, leftmost tile, centred or top-left.
 [Full chapter → subspecs/lifecycle_and_failure_handling.md](subspecs/lifecycle_and_failure_handling.md)
 
 ## 13. Renderer plugin contract
