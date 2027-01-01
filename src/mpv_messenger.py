@@ -77,11 +77,19 @@ class MpvMessenger:
         raise ValueError(f"unknown alignment {alignment!r}")
 
     def show_timestamp(self, tile_id, duration: float = 1.5) -> bool:
-        """Show the tile's current `time-pos` (e.g. `1:23`), centred."""
+        """Show `time-pos / duration` (e.g. `02:32 / 1:30:10`), centred.
+
+        The total (`duration` property) is appended when mpv reports one;
+        a tile whose duration is unknown shows just its position.
+        """
         pos = self.dispatch.get_property(tile_id, "time-pos")
         if pos is None:
             return False
-        return self.push(format_timestamp(pos), tile_id=tile_id, duration=duration)
+        total = self.dispatch.get_property(tile_id, "duration")
+        text = format_timestamp(pos)
+        if total is not None:
+            text += f" / {format_timestamp(total)}"
+        return self.push(text, tile_id=tile_id, duration=duration)
 
     def show_timestamps(self, duration: float = 1.5) -> list:
         """Show every seekable tile's current position; returns the ids missed."""

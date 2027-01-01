@@ -29,7 +29,11 @@ class Handle:
 
 
 class StubIpc:
-    """A pipe stand-in: records commands; `data` answers get_property."""
+    """A pipe stand-in: records commands; `data` answers get_property.
+
+    `data` may be a plain value (same answer for every property) or a
+    `{name: value}` map, so `time-pos` and `duration` can differ.
+    """
 
     def __init__(self, data=None):
         self.sent = []
@@ -38,6 +42,8 @@ class StubIpc:
     def send(self, command):
         self.sent.append(tuple(command))
         if command[0] == "get_property":
+            if isinstance(self.data, dict):
+                return {"data": self.data.get(command[1]), "error": "success"}
             return {"data": self.data, "error": "success"}
         return {"error": "success"}
 
@@ -117,20 +123,34 @@ class TestPush(unittest.TestCase):
 
 
 class TestShowTimestamp(unittest.TestCase):
-    def test_shows_formatted_time_pos(self):
-        dispatch = make_dispatch([StubIpc(data=83.2)], [Rect(0, 0, 100, 100)],
-                                 seekable=[True])
+    def test_shows_position_over_total(self):
+        dispatch = make_dispatch(
+            [StubIpc(data={"time-pos": 152.0, "duration": 5410.0})],
+            [Rect(0, 0, 100, 100)], seekable=[True])
         self.assertTrue(MpvMessenger(dispatch).show_timestamp(1))
         self.assertEqual(dispatch.instances[1].ipc.sent,
-                         [("get_property", "time-pos"), ("show-text", "1:23", 1500)])
+                         [("get_property", "time-pos"),
+                          ("get_property", "duration"),
+                          ("show-text", "2:32 / 1:30:10", 1500)])
+
+    def test_shows_position_without_duration(self):
+        dispatch = make_dispatch([StubIpc(data={"time-pos": 83.2})],
+                                 [Rect(0, 0, 100, 100)], seekable=[True])
+        self.assertTrue(MpvMessenger(dispatch).show_timestamp(1))
+        self.assertEqual(dispatch.instances[1].ipc.sent,
+                         [("get_property", "time-pos"),
+                          ("get_property", "duration"),
+                          ("show-text", "1:23", 1500)])
 
     def test_show_timestamps_only_seekable(self):
-        ipcs = [StubIpc(data=5), StubIpc(data=3700)]
+        ipcs = [StubIpc(data={"time-pos": 5, "duration": 3700}),
+                StubIpc(data=3700)]
         dispatch = make_dispatch(ipcs, [Rect(0, 0, 100, 100), Rect(200, 0, 100, 100)],
                                  seekable=[True, False])
         self.assertEqual(MpvMessenger(dispatch).show_timestamps(), [])
         self.assertEqual(ipcs[0].sent, [("get_property", "time-pos"),
-                                        ("show-text", "0:05", 1500)])
+                                        ("get_property", "duration"),
+                                        ("show-text", "0:05 / 1:01:40", 1500)])
         self.assertEqual(ipcs[1].sent, [])
 
 
