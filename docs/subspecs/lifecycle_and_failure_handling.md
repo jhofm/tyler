@@ -265,9 +265,10 @@ controller, so it does not disable OSD text, and `--terminal=no`/
   goes out before the new tiles are sampled, so it is up while the
   relayout runs.
 - **LEFT/RIGHT (§12e)** show every seekable tile's new position on
-  itself, centred, for 1.5 s: after the seek lands, `time-pos` is read
-  with `get_property` and shown with `show-text` in human-readable form
-  (`m:ss`, or `h:mm:ss` past an hour — fractional seconds dropped).
+  itself, centred, for 1.5 s: after the seek lands, `time-pos` and
+  `duration` are read with `get_property` and shown with `show-text`
+  as `position / total` in human-readable form (`02:32 / 1:30:10`;
+  `m:ss`, or `h:mm:ss` past an hour — fractional seconds dropped).
   Slideshow tiles are skipped, exactly as the seek itself is.
 - `tests/unit/test_mpv_messenger.py` covers target selection, both
   alignments and the timestamp formatting against stub IPC pipes;
