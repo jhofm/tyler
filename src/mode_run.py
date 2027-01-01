@@ -974,14 +974,18 @@ def run(cfg: Config, dry_run: bool, verbose: bool, seed: int | None) -> int:
         current_sig = layout_signature([(t["rect"], t["item"]) for t in tiles])
         n = len(tiles)
         found = None
-        for _ in range(RELAYOUT_ATTEMPTS):
+        for variant in range(RELAYOUT_ATTEMPTS):
             if stop_requested:
                 return
             sample = select(pool, n)
             # pack pairs rect k with item k, so the item order is fixed first (§10.5).
             sample.sort(key=lambda item: (item.width / item.height, item.path), reverse=True)
             try:
-                raw = layout.plan(W, H, sample, cfg)
+                # `variant` walks pack's ranked partitions: with a pool
+                # smaller than tile-min the repeats give the same ratios
+                # every time, so only a different partition makes the
+                # layout distinct (the initial launch uses variant 0).
+                raw = layout.plan(W, H, sample, cfg, variant=variant)
             except Exception:
                 continue  # this sample does not pack; try another
             candidate = rects_valid(raw, W, H, n)

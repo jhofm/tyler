@@ -12,6 +12,7 @@ Only the flags and the file list differ between mpv renderers; geometry, launch
 and shutdown are identical, so they live here.
 """
 import os
+import random
 import subprocess
 
 from src.config import warn
@@ -187,7 +188,14 @@ class MpvRenderer:
         if staged:
             rect = staged_rect(rect)
         base = self._base_command(item, rect, cfg, tile_id)
-        full = base + self.files(item)
+        files = self.files(item)
+        if len(files) > 1:
+            # A slideshow (playlist) tile: start at a random slide, so a
+            # relayout shows a different opening slide (§13.2). Single-file
+            # tiles have no index to rotate.
+            offset = random.randint(0, len(files) - 1)
+            files = files[offset:] + files[:offset]
+        full = base + files
         if _utf16_length(full) < MAX_COMMAND_LENGTH:
             return full
 
