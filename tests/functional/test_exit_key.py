@@ -25,7 +25,8 @@ launches (job membership is inherited). TerminateJobObject stops those - it
 never reopens a bare PID, which Windows may have recycled to an unrelated
 process by the time cleanup runs.
 
-Four keys are bound in production (ESC, Q, SPACE and the seek keys LEFT/RIGHT);
+Six keys are bound in production (ESC, Q, SPACE, the seek keys LEFT/RIGHT
+and the interval keys UP/DOWN);
 the exit cases press **Q** only. An injected ESC is swallowed by tyler's hook,
 but a terminal host that intercepts ESC (an agent harness, a vim-style shell)
 reacts to the press before the hook swallows it and tears down the process
@@ -56,13 +57,14 @@ TILES = 3
 LAUNCH_TIMEOUT = 25
 EXIT_TIMEOUT = 5
 # §12e: the tolerated span of one LEFT/RIGHT step, in percent of the duration.
-# A step is exactly 10 %; mpv snaps the seek target back to the previous
-# keyframe (floor), so a step measures 10 % ± one keyframe interval depending
-# on which side of the target the landing falls. The fixtures encode with
-# `-g 2` (a keyframe every two frames), which is ≤ 2.7 % even on the 3-second
-# files; the bounds leave room for that snap plus measurement slack.
-SEEK_STEP_MIN = 7.0
-SEEK_STEP_MAX = 13.5
+# The default interval is 1 % (UP/DOWN move it along 1, 2, 4, 8, 16, 32 %);
+# mpv snaps the seek target back to the previous keyframe (floor), so a step
+# measures 1 % ± one keyframe interval depending on which side of the
+# target the landing falls. The fixtures encode with `-g 2` (a keyframe
+# every two frames), which is ≤ 2.7 % even on the 3-second files; the bounds
+# leave room for that snap plus measurement slack.
+SEEK_STEP_MIN = 0.5
+SEEK_STEP_MAX = 3.5
 # Launching, pressing Q and closing three players; the parent kills the child if
 # the case cannot finish, so a hung hook cannot hang the suite.
 CASE_TIMEOUT = LAUNCH_TIMEOUT + EXIT_TIMEOUT + 30
@@ -233,13 +235,14 @@ class TestExitKey(unittest.TestCase):
                          f"{report.get('shutdown_missed')}")
 
     def test_the_arrow_keys_step_the_video_tiles_and_skip_slideshows(self):
-        """§12e: LEFT/RIGHT move every video tile's play position by ~10 % of
-        its duration per press, and only the video tiles are addressed - the
-        slideshow tile's pipe receives no seek and its position never moves.
-        Seed 29 draws two videos and one slideshow from the fixture pool.
-        The tiles are paused and seeded at 50 % first, so the measured step is
-        the press alone; a step this close to 10 % also proves the keys were
-        swallowed before mpv (its own LEFT/RIGHT bindings seek ±5 s)."""
+        """§12e: LEFT/RIGHT move every video tile's play position by the
+        default 1 % interval per press, and only the video tiles are
+        addressed - the slideshow tile's pipe receives no seek and its
+        position never moves. Seed 29 draws two videos and one slideshow
+        from the fixture pool. The tiles are paused and seeded at 50 %
+        first, so the measured step is the press alone; a step this close
+        to 1 % also proves the keys were swallowed before mpv (its own
+        LEFT/RIGHT bindings seek ±5 s)."""
         report = self.drive("seek", 29)
         self._check(report)
         seek = report.get("seek")
