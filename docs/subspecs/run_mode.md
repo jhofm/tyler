@@ -73,19 +73,23 @@ the largest slide so the rect fits every one of them.
 
 ```
 n = random.randint(tile_min, tile_max)
-if n > len(pool): n = len(pool)
 if n < 1: exit 3
 ```
 
-`n` is drawn **once per run**, freshly every run (no persistence).
+`n` is drawn **once per run**, freshly every run (no persistence). `n` is
+**not clamped to the pool**: a tileset smaller than `tile-min` keeps the drawn
+count, and the missing tiles are filled with repeats (§10.4) — `run` on one
+video with `--tile-min 9` spawns nine tiles playing that video.
 
-### 10.4 Selection — weighted sampling without replacement
+### 10.4 Selection — weighted sampling, repeats only when the pool runs dry
 
 Sequential, in pool order, no sorting:
 
 ```
 remaining = list(pool)
 for _ in range(n):
+    if not remaining:
+        remaining = list(pool)   # pool exhausted: a fresh pass, repeats allowed
     total = sum(item.weight for item in remaining)
     if total <= 0:
         pick = random.choice(remaining)
@@ -102,7 +106,13 @@ for _ in range(n):
     remaining.remove(pick)
 ```
 
-Each item appears at most once. A tile is never given the same media file twice.
+While unused items remain, every pick is distinct: with `n <= len(pool)` no
+file reaches two tiles. When the pool runs dry (`n > len(pool)`, the tileset
+is smaller than the tile count) the next pick starts a fresh weighted pass
+over the whole pool and items repeat. Every pass is a weighted draw without
+replacement over the full pool, so whole passes give each file the same tile
+count and only the draws past the last whole pass can separate files by
+weight — heavier media are likelier to be the ones that play one tile more.
 
 ### 10.5 Layout — aspect-first column packing (`pack`)
 
@@ -233,7 +243,11 @@ tile.w * item.height == tile.h * item.width
 
 For each unmatched tile, in order sorted by `(y, x)`:
 
-- search the **unused** pool (pool minus all currently used items) for an item satisfying the same equality against the tile's rect;
+- search the **unused** pool — the pool minus the items currently placed in
+  tiles — for an item satisfying the same equality against the tile's rect.
+  A repeated tileset (§10.4) places one file in several rects; the file counts
+  as used until **every** rect holding it is swapped away, so the pass never
+  draws a file another tile still holds while an unused match exists;
 - take the one with the highest `weight` (ties: first in pool order) and swap it into the tile; the displaced sampled item returns to the unused pool;
 - if none exists, keep the sampled item.
 

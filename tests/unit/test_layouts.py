@@ -104,7 +104,10 @@ class TestPackLayout(unittest.TestCase):
 
 class TestAspectCorrection(unittest.TestCase):
     """strict_aspect_pass (§10) replaces a sampled item with pool media whose ratio
-    matches the rect exactly, without placing the same file twice."""
+    matches the rect exactly. Placements are counted, not just paths: a file another
+    tile still holds is never drawn, so the pass never adds a second placement of a
+    file that is already on screen (§10.4 repeats can put one file in several rects;
+    the pass only trades placements)."""
 
     def test_replaces_with_an_exact_ratio_match(self):
         rects = [Rect(0, 0, 1000, 500)]
@@ -126,6 +129,18 @@ class TestAspectCorrection(unittest.TestCase):
         pool = chosen + [item("c.png", 800, 400)]
         strict_aspect_pass(rects, chosen, pool)
         self.assertEqual(len({i.path for i in chosen}), 2)
+
+    def test_a_file_still_held_by_another_tile_stays_used(self):
+        """A repeated tileset (§10.4) can hold one file in two rects; the pass
+        counts placements, so rect 2 is not given `a` - rect 1 still holds it -
+        even though `a` matches rect 2 exactly."""
+        rects = [Rect(0, 0, 200, 100), Rect(200, 0, 160, 90), Rect(360, 0, 160, 90)]
+        a = item("a.png", 1600, 900)     # 16:9 - matches rects 1 and 2, not 0
+        f = item("f.png", 200, 100)      # 2:1  - matches rect 0
+        h = item("h.png", 400, 300)      # 4:3  - matches none
+        chosen = [a, a, h]
+        strict_aspect_pass(rects, chosen, [a, f, h])
+        self.assertEqual([i.path for i in chosen], ["f.png", "a.png", "h.png"])
 
 
 class TestRectContract(unittest.TestCase):
