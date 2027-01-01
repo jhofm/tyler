@@ -280,5 +280,63 @@ class TestMoveWindow(unittest.TestCase):
         self.assertFalse(ok)
 
 
+class TestSinkConsole(unittest.TestCase):
+    """The relayout race (§12d): closing an old tile promotes the next
+    window in the z-order, and activation raises it to the top of the
+    normal band - if the console is next in line it covers the new
+    tiles, so `_sink_console` drops it to the bottom."""
+
+    def _patch(self, console, parents, sink_result=True):
+        """Stub kernel32/user32: `console` is GetConsoleWindow's return,
+        `parents` maps hwnd -> parent; returns the SetWindowPos calls."""
+        calls = []
+
+        class FakeKernel32:
+            def GetConsoleWindow(self):
+                return console
+
+        class FakeUser32:
+            def GetParent(self, hwnd):
+                return parents.get(hwnd, 0)
+
+            def SetWindowPos(self, hwnd, after, x, y, w, h, flags):
+                calls.append((hwnd, after, x, y, w, h, flags))
+                return sink_result
+
+        originals = (run_mode._kernel32, run_mode._user32)
+        run_mode._kernel32, run_mode._user32 = FakeKernel32(), FakeUser32()
+        return originals, calls
+
+    def test_sinks_the_top_level_window(self):
+        # Windows Terminal: GetConsoleWindow is the PseudoConsoleWindow
+        # child (hwnd 10), its parent the visible hosting window (20).
+        originals, calls = self._patch(10, {10: 20, 20: 0})
+        try:
+            self.assertTrue(run_mode._sink_console())
+        finally:
+            run_mode._kernel32, run_mode._user32 = originals
+        self.assertEqual(calls, [(20, run_mode.HWND_BOTTOM, 0, 0, 0, 0,
+                                  run_mode.SWP_NOMOVE | run_mode.SWP_NOSIZE
+                                  | run_mode.SWP_NOACTIVATE)])
+
+    def test_sinks_a_top_level_console_window(self):
+        # Classic conhost: GetConsoleWindow is itself top-level.
+        originals, calls = self._patch(30, {30: 0})
+        try:
+            self.assertTrue(run_mode._sink_console())
+        finally:
+            run_mode._kernel32, run_mode._user32 = originals
+        self.assertEqual(calls[0][0], 30)
+        self.assertEqual(calls[0][1], run_mode.HWND_BOTTOM)
+
+    def test_no_console_window_is_a_no_op(self):
+        originals, calls = self._patch(0, {})
+        try:
+            self.assertFalse(run_mode._sink_console())
+        finally:
+            run_mode._kernel32, run_mode._user32 = originals
+        self.assertEqual(calls, [])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -208,6 +208,13 @@ own pause — an expected consequence of intercepting the key.
 - The z-order calls run on a private `user32` instance: setting `argtypes` on the
   shared `ctypes.windll.user32` would leak the `WINFUNCTYPE` callback signature to
   every other user of that instance in the process.
+- Closing an old tile promotes the next window in the z-order to foreground,
+  and activation raises it to the top of the normal band: if the console
+  window is next in line, it ends up *above* the new tiles, covering them
+  — the relayout race. `_sink_console()` drops the console window
+  (`GetConsoleWindow`, walked up to its top-level window) to `HWND_BOTTOM`
+  after the raise and again after the old tiles retire; once every old
+  window is gone nothing can promote it again, so it stays behind.
 
 ### 12e. The seek keys: LEFT and RIGHT, stepping the video tiles in 10 % increments
 

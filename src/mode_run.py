@@ -178,6 +178,10 @@ _EnumWindowsProc = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_v
 # callback, and a WINFUNCTYPE argtype set here would make those calls raise
 # ArgumentError. A fresh WinDLL instance keeps the signatures local (§12d).
 _user32 = ctypes.WinDLL("user32", use_last_error=True)
+# kernel32 for GetConsoleWindow (§12d): the console window that tyler runs in
+# must stay behind the tiles, so the relayout sinks it explicitly.
+_kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+_kernel32.GetConsoleWindow.restype = ctypes.c_void_p
 # GetWindowLongPtrW is the 64-bit-correct window-long reader; the Win32 docs
 # require it on 64-bit and it never truncates. GetWindowLongW is the fallback for
 # a (theoretical) 32-bit build where the Ptr form is absent.
@@ -288,6 +292,43 @@ def set_window_zorder(hwnd, to_front: bool) -> bool:
     if not _user32.SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, flags):
         return False
     return bool(_user32.SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, flags))
+
+
+def _console_window():
+    """The top-level window of the console tyler runs in, or None.
+
+    `GetConsoleWindow` returns the console host's window, which in a
+    terminal host (Windows Terminal) is a child of the visible hosting
+    window; walk `GetParent` up to the top-level window, whose z-order
+    is what covers (or hides behind) the tiles. A run with no console
+    window (pythonw) has nothing to sink.
+    """
+    hwnd = _kernel32.GetConsoleWindow()
+    if not hwnd:
+        return None
+    while True:
+        parent = _user32.GetParent(hwnd)
+        if not parent or parent == hwnd:
+            return hwnd
+        hwnd = parent
+
+
+def _sink_console() -> bool:
+    """Drop the console window to the bottom of the z-order, unfocused.
+
+    When a tile window closes, Windows promotes the next window in the
+    z-order to foreground — and activating a window raises it to the top
+    of the normal band. If the console window is next in line, that
+    promotion puts it *above* the new tiles, covering them: the relayout
+    race (§12d). Sinking the console after the raise and again after
+    the old tiles retire puts it below every tile, and once every old
+    window is gone nothing can promote it again, so it stays behind.
+    """
+    hwnd = _console_window()
+    if not hwnd:
+        return False
+    return bool(_user32.SetWindowPos(hwnd, HWND_BOTTOM, 0, 0, 0, 0,
+                                     SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE))
 
 
 def _move_window(hwnd, rect) -> bool:
@@ -1034,6 +1075,12 @@ def run(cfg: Config, dry_run: bool, verbose: bool, seed: int | None) -> int:
             discard(new_tiles)
             warn("relayout: could not raise every new window — keeping the current tiles")
             return
+        # The raise verified the new tiles above every window on screen, but
+        # closing an old tile promotes the next window in the z-order to
+        # foreground, and activation raises it to the top of the normal
+        # band: if the console is next in line, it ends up covering the
+        # new tiles. Sink it now, and again once the old tiles are gone.
+        _sink_console()
 
         # Retire the old tiles from behind the now-raised new layout. A stop
         # request here skips the retirement entirely: the old tiles stay
@@ -1063,6 +1110,10 @@ def run(cfg: Config, dry_run: bool, verbose: bool, seed: int | None) -> int:
                     pass
             dispatch.remove_instance(t["id"])
             registry.retire(t["id"])
+        # Every old window that closed could have promoted the console
+        # above the new tiles; with them gone nothing can promote it
+        # again, so sink it once more and it stays behind (§12d).
+        _sink_console()
         tiles = new_tiles
         used = {t["item"].path for t in tiles}
         unused = [item for item in pool if item.path not in used]
