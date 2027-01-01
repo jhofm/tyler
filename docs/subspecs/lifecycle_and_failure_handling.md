@@ -241,6 +241,38 @@ step through.
   returns its label the way `send_all` does, and the poll loop ignores the
   result — a missed step is not worth interrupting the run for.
 
+### 12f. The mpv-messenger: pushing display text to a tile
+
+`src/mpv_messenger.py` (`MpvMessenger`) pushes a string onto a live tile
+through its JSON IPC pipe (§12b) — no subtitle file and no extra flag.
+`show-text` draws the string through mpv's OSD layer; its duration
+argument is in **milliseconds** (default 1000 ms), so `push()` converts
+its seconds to ms — a bare `3` would flash for 3 ms, not 3 s.
+`osd-align-x`/`osd-align-y` steer it (`left`/`top` puts it in the tile's
+top-left corner, `center`/`center` is the default).
+`push(text, alignment="center", duration=1.0, tile_id=None)` defaults to
+the **topmost, then leftmost** live tile (smallest `rect.y`, then smallest
+`rect.x`) and to centred text; `alignment="top-left"` sets
+`osd-align-x`/`osd-align-y` to `left`/`top` for that one message and
+restores `center`/`center` afterwards. `--osc=no` hides only the on-screen
+controller, so it does not disable OSD text, and `--terminal=no`/
+`--msg-level` only silence console output.
+
+- **SPACE (§12d)** announces the relayout on the primary tile, top-left
+  aligned, for 3 s: `creating new tileset from {len(pool)} with
+  {tile_min} - {tile_max} tiles.` — `pool` is the candidate set (§10),
+  and the count is drawn in `[tile_min, tile_max]` (§10.3). The message
+  goes out before the new tiles are sampled, so it is up while the
+  relayout runs.
+- **LEFT/RIGHT (§12e)** show every seekable tile's new position on
+  itself, centred, for 1.5 s: after the seek lands, `time-pos` is read
+  with `get_property` and shown with `show-text` in human-readable form
+  (`m:ss`, or `h:mm:ss` past an hour — fractional seconds dropped).
+  Slideshow tiles are skipped, exactly as the seek itself is.
+- `tests/unit/test_mpv_messenger.py` covers target selection, both
+  alignments and the timestamp formatting against stub IPC pipes;
+  `KeyDispatch.get_property` is covered in `tests/unit/test_exit_hook.py`.
+
 ---
 
 [← Back to tyler-spec.md](../tyler-spec.md)

@@ -352,6 +352,14 @@ class TestDispatch(unittest.TestCase):
         self.assertEqual(video2.sent, [step])
         self.assertEqual(slide.sent, [])
 
+    def test_get_property_returns_the_data_value(self):
+        """§12f: the messenger reads `time-pos` through get_property."""
+        dispatch = KeyDispatch()
+        dispatch.add_instance(1, Handle(), StubRenderer().terminate, "tile 1",
+                              StubIpc(replies=[{"data": 12.5, "error": "success"}]))
+        self.assertEqual(dispatch.get_property(1, "time-pos"), 12.5)
+        self.assertEqual(dispatch.instances[1].ipc.sent, [("get_property", "time-pos")])
+
     def test_seek_reports_the_seekable_tiles_that_got_no_reply(self):
         """A tile whose pipe will not open is reported like `send_all` does;
         a non-seekable tile is not reported even though it was never asked."""

@@ -68,6 +68,9 @@ tile's pipe open. Measured with a looping video tile (mpv 0.35.0):
 | `{"command":["keypress","ESC"]}` | `{"data":true,"error":"success"}` | no effect — ESC is bound to nothing by default |
 | `{"command":["quit"]}` | `{"error":"success"}` then `{"event":"player-exit","code":0}` | tile exits, code **0**, in ~0.5 s |
 | `{"command":["seek",-10,"relative-percent"]}` | `{"data":null,"error":"success"}` | steps the play position 10 % of the duration backward from where it is (§12e; `relative-percent` and `absolute-percent` both work). The target snaps back to the previous keyframe (floor): with the fixture encoder's default GOP — a single keyframe at 0 in every multi-second file — every seek landed at 0, so the fixtures now encode with `-g 2` (a keyframe every two frames), and a -10 % step then landed within 3 % of target. Measured with mpv 0.42. |
+| `{"command":["get_property"],"name":"time-pos"}` | `{"data":83.2,"error":"success"}` | reads the play position in seconds; the messenger (§12f) shows it after a seek. |
+| `{"command":["show-text","hi",3000]}` | `{"error":"success"}` | draws `hi` through the OSD layer for 3000 ms (duration in **milliseconds**, default 1000), centred by default; `osd-align-x`/`osd-align-y` set first steer it (e.g. `left`/`top` for the top-left corner, §12f). |
+| `{"command":["set_property"],"name":"osd-align-x","left"}` | `{"error":"success"}` | steers OSD text: `left`/`center`/`right` for x, `top`/`center`/`bottom` for y. |
 
 `quit` and `proc.terminate()` are distinguishable by exit code: quit gives 0, terminate
 gives 1. That is what `tests/functional/test_exit_key.py` asserts to prove the tiles were
