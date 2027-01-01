@@ -428,12 +428,25 @@ class KeyDispatch:
         single position to step through, so LEFT/RIGHT skip it entirely. Returns
         the labels of the seekable tiles that got no reply - a tile whose pipe is
         gone simply does not move, like `send` for any other command.
+
+        The step wraps around the ends: `time-pos` and `duration` are read
+        first and the target is taken modulo the duration, so LEFT at 0:05
+        with a 2 % interval in a 1 h video lands at about 00:58:53, and
+        RIGHT past the end wraps to the beginning. mpv's own
+        `relative-percent` seek would clamp at both ends instead.
         """
         failed = []
         for instance in list(self.instances.values()):
             if not instance.seekable:
                 continue
-            if not self.send(instance.id, seek_command(percent)):
+            pos = self.get_property(instance.id, "time-pos")
+            total = self.get_property(instance.id, "duration")
+            if pos is None or not total:
+                if not self.send(instance.id, seek_command(percent)):
+                    failed.append(instance.label or instance.id)
+                continue
+            target = (pos + percent / 100.0 * total) % total
+            if not self.send(instance.id, ("seek", target, "absolute")):
                 failed.append(instance.label or instance.id)
         return failed
 

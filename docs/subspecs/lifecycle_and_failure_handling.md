@@ -244,6 +244,11 @@ cycle a playlist and have no single position to step through.
   step undershoot by up to the interval. The test fixtures encode with
   `-g 2` (a keyframe every two frames) so the snap stays under 3 % even on
   the 3-second files (docs/mpv-reference.md).
+- The step wraps around the ends: `time-pos` and `duration` are read first
+  and the target is taken modulo the duration, then sent as an absolute
+  seek, so LEFT at 0:05 in a 1 h video with a 2 % interval lands at about
+  00:58:53 and RIGHT past the end wraps to the beginning, rather than
+  clamping at both ends like mpv's own `relative-percent` seek.
 - The bound keys are swallowed like every other binding (§12a): mpv's own
   LEFT/RIGHT bindings (seek ±5 s) never see them, so a tile moves exactly the
   queued step.
