@@ -216,31 +216,34 @@ own pause — an expected consequence of intercepting the key.
   after the raise and again after the old tiles retire; once every old
   window is gone nothing can promote it again, so it stays behind.
 
-### 12e. The seek keys: LEFT and RIGHT, stepping the video tiles in 10 % increments
+### 12e. The seek keys: LEFT and RIGHT, stepping the video tiles by the seek interval
 
 **LEFT** and **RIGHT** are bound on the same dispatch (§12a) and move the play
 position of every tile whose renderer declared it seekable (`seekable = True`,
-§13) — the `mpv-video` tiles — by `SEEK_STEP_PERCENT` (10) percent of the
-duration: LEFT backward, RIGHT forward. Every video tile launches at its own
-randomly drawn 0–90 % offset (§11) and walks back or forward from there: two
-tiles at 40 % and 70 % land at 30 % and 60 % after one LEFT. Slideshow tiles
-are skipped entirely: they cycle a playlist and have no single position to
-step through.
+§13) — the `mpv-video` tiles — by the current seek interval, in percent of
+the duration: LEFT backward, RIGHT forward. The interval starts at 1 % and
+**UP**/**DOWN** move it along the ladder `SEEK_INTERVALS` (1, 2, 4, 8, 16,
+32 %), capped at both ends; every UP/DOWN press announces the new interval
+on the primary (topmost, leftmost) tile as `Seek interval: {interval}%`.
+Every video tile launches at its own randomly drawn 0–90 % offset (§11) and
+walks back or forward from there. Slideshow tiles are skipped entirely: they
+cycle a playlist and have no single position to step through.
 
 - The handlers only queue a step on the hook's pump thread — a `deque` of
   deltas, the relayout key's request-flag pattern one level richer: the poll
-  loop drains the queue and sends `{"command":["seek",±10,"relative-percent"]}`
-  over each seekable tile's pipe (`KeyDispatch.seek`). The IPC runs off the pump
-  thread, so a tile whose pipe is slow cannot stall the hook, and presses that
-  land between polls accumulate instead of being dropped — a double LEFT is two
-  10 % steps, not one.
+  loop drains the queue and sends `{"command":["seek",±interval,
+  "relative-percent"]}` over each seekable tile's pipe (`KeyDispatch.seek`),
+  where `±interval` is the interval in force at the press. The IPC runs off
+  the pump thread, so a tile whose pipe is slow cannot stall the hook, and
+  presses that land between polls accumulate instead of being dropped — a
+  double LEFT is two interval steps, not one.
 - `relative-percent` measures the step against the file's total duration, so
   every tile steps the same fraction regardless of its length. mpv snaps the
-  target back to the previous keyframe (floor), so a step measures 10 % ± one
-  keyframe interval: a LEFT step can overshoot and a RIGHT step undershoot by
-  up to the interval. The test fixtures encode with `-g 2` (a keyframe every
-  two frames) so the snap stays under 3 % even on the 3-second files
-  (docs/mpv-reference.md).
+  target back to the previous keyframe (floor), so a step measures the
+  interval ± one keyframe interval: a LEFT step can overshoot and a RIGHT
+  step undershoot by up to the interval. The test fixtures encode with
+  `-g 2` (a keyframe every two frames) so the snap stays under 3 % even on
+  the 3-second files (docs/mpv-reference.md).
 - The bound keys are swallowed like every other binding (§12a): mpv's own
   LEFT/RIGHT bindings (seek ±5 s) never see them, so a tile moves exactly the
   queued step.

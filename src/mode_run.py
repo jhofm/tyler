@@ -36,8 +36,8 @@ from src.config import (
     require_on_path,
     warn,
 )
-from src.exit_hook import (STOP_DEADLINE, KeyboardHook, KeyDispatch, VK_ESCAPE,
-                           VK_LEFT, VK_Q, VK_RIGHT, VK_SPACE)
+from src.exit_hook import (STOP_DEADLINE, KeyboardHook, KeyDispatch, VK_DOWN,
+                           VK_ESCAPE, VK_LEFT, VK_Q, VK_RIGHT, VK_SPACE, VK_UP)
 from src.media import MediaItem, Rect, explicit_by_top, path_key, top_dirs
 from src.mpv_messenger import MpvMessenger
 from src.tiles import TileRegistry
@@ -56,9 +56,20 @@ POLL_SECONDS = 1.0
 RELAYOUT_ATTEMPTS = 10
 WINDOW_TIMEOUT = 10.0
 
-# §12e: LEFT/RIGHT step every seekable tile's play position by this many percent
-# of its duration, in whichever direction the key points.
-SEEK_STEP_PERCENT = 10.0
+# §12e: LEFT/RIGHT step every seekable tile's play position by the current
+# seek interval, in whichever direction the key points. UP/DOWN move the
+# interval along this ladder (default 1 %); LEFT/RIGHT use the interval
+# in force at the moment of the press.
+SEEK_INTERVALS = (1.0, 2.0, 4.0, 8.0, 16.0, 32.0)
+
+
+def seek_interval_after(index: int, delta: int) -> int:
+    """The interval index after an UP (`+1`) or DOWN (`-1`) press (§12e).
+
+    Steps along `SEEK_INTERVALS`, capped at both ends: UP at 32 % stays
+    at 32 %, DOWN at 1 % stays at 1 %.
+    """
+    return max(0, min(len(SEEK_INTERVALS) - 1, index + delta))
 
 
 class RECT(ctypes.Structure):
@@ -924,11 +935,22 @@ def run(cfg: Config, dry_run: bool, verbose: bool, seed: int | None) -> int:
     # main thread, so a tile whose pipe is slow cannot stall the hook, and
     # presses that land between polls accumulate instead of being dropped.
     pending_seeks = deque()
+    # §12e: the current seek interval (index into SEEK_INTERVALS, default 1 %).
+    # UP/DOWN move it along the ladder; LEFT/RIGHT step by the interval in
+    # force at the press. Both kinds of handler only queue on the pump thread,
+    # so the IPC sends and the interval announcement run on the main thread.
+    seek_interval_index = 0
+    pending_intervals = deque()
 
-    def make_seek_handler(step):
+    def make_seek_handler(direction):
         def on_seek_key(event, d):
-            pending_seeks.append(step)
+            pending_seeks.append(direction * SEEK_INTERVALS[seek_interval_index])
         return on_seek_key
+
+    def make_interval_handler(delta):
+        def on_interval_key(event, d):
+            pending_intervals.append(delta)
+        return on_interval_key
 
     def do_relayout():
         """Replace the running tiles with a freshly sampled, distinct layout (§12d).
@@ -1122,8 +1144,10 @@ def run(cfg: Config, dry_run: bool, verbose: bool, seed: int | None) -> int:
     for key in (VK_ESCAPE, VK_Q):
         dispatch.bind(key, on_stop_key)
     dispatch.bind(VK_SPACE, on_relayout_key)
-    dispatch.bind(VK_LEFT, make_seek_handler(-SEEK_STEP_PERCENT))
-    dispatch.bind(VK_RIGHT, make_seek_handler(SEEK_STEP_PERCENT))
+    dispatch.bind(VK_LEFT, make_seek_handler(-1))
+    dispatch.bind(VK_RIGHT, make_seek_handler(1))
+    dispatch.bind(VK_UP, make_interval_handler(1))
+    dispatch.bind(VK_DOWN, make_interval_handler(-1))
     previous_sigint = signal.getsignal(signal.SIGINT)
     signal.signal(signal.SIGINT, on_sigint)
 
@@ -1164,9 +1188,18 @@ def run(cfg: Config, dry_run: bool, verbose: bool, seed: int | None) -> int:
         failures = 0
 
         print(f"tyler: {len(tiles)} tiles running, SPACE to reshuffle, "
-              f"LEFT/RIGHT to seek the video tiles, "
+              f"LEFT/RIGHT to seek the video tiles ({SEEK_INTERVALS[0]:g}% steps), "
+              f"UP/DOWN to change the seek interval, "
               f"ESC, Q or Ctrl+C to stop")
         while not stop_requested:
+            while pending_intervals:
+                # §12e: UP/DOWN move the seek interval along SEEK_INTERVALS
+                # (1, 2, 4, 8, 16, 32 %); announce the new interval on the
+                # primary (topmost, leftmost) tile, centred.
+                seek_interval_index = seek_interval_after(
+                    seek_interval_index, pending_intervals.popleft())
+                messenger.push(f"Seek interval: {SEEK_INTERVALS[seek_interval_index]:g}%",
+                               duration=1.5)
             while pending_seeks:
                 dispatch.seek(pending_seeks.popleft())
                 # §12e: the step has landed, so show each seekable tile's new

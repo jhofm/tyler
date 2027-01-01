@@ -338,5 +338,29 @@ class TestSinkConsole(unittest.TestCase):
         self.assertEqual(calls, [])
 
 
+class TestSeekInterval(unittest.TestCase):
+    """§12e: UP/DOWN move the seek interval along the 1, 2, 4, 8, 16, 32 %
+    ladder, capped at both ends; LEFT/RIGHT step by the interval in force."""
+
+    def test_ladder(self):
+        self.assertEqual(run_mode.SEEK_INTERVALS, (1.0, 2.0, 4.0, 8.0, 16.0, 32.0))
+
+    def test_up_steps_up_the_ladder(self):
+        index = 0
+        for expected in (1, 2, 3, 4, 5):
+            index = run_mode.seek_interval_after(index, 1)
+            self.assertEqual(index, expected)
+
+    def test_down_steps_down_the_ladder(self):
+        index = 5
+        for expected in (4, 3, 2, 1, 0):
+            index = run_mode.seek_interval_after(index, -1)
+            self.assertEqual(index, expected)
+
+    def test_capped_at_both_ends(self):
+        self.assertEqual(run_mode.seek_interval_after(5, 1), 5)   # 32 % stays
+        self.assertEqual(run_mode.seek_interval_after(0, -1), 0)  # 1 % stays
+
+
 if __name__ == "__main__":
     unittest.main()
