@@ -6,8 +6,8 @@ Chapters §1–§3 are the contract in full below, other chapters have their own
 
 `tyler.py` is a Windows 11 x64, Python 3.15 command-line program with **no GUI**. It has three modes:
 
-- **`scan`** — recursively walk the media directories named in a YAML config, probe each supported media file with `ffprobe`, and write one cache file per configured top directory.
-- **`run`** — pick a random weighted selection of cached media, pack the primary monitor's **work area** with non-overlapping rectangles — one per tile, each sized to that item's aspect ratio — and launch one borderless renderer window per rectangle. Only `run <path>` scans first (§4a); a plain `run` with no usable cache exits 3 and asks you to run `scan` first.
+- **`scan`** — recursively walk the media directories named in a YAML config, probe each supported media file with `ffprobe`, and write one cache file per configured top directory (a file entry probes only that file, §9b).
+- **`run`** — pick a random weighted selection of cached media, pack the primary monitor's **work area** with non-overlapping rectangles — one per tile, each sized to that item's aspect ratio — and launch one borderless renderer window per rectangle. Only `run <path>` scans first (§4a); a plain `run` with no usable cache exits 3 and asks you to run `scan` first. `run <file>...` tiles only the named files, never the rest of their folders (§4a, §16f).
 - **`setup`** — write (or, with `--remove`, delete) the registry verbs that put `tyler run` in Explorer's folder right-click menu, for the folder icon and for the space inside a folder (§16).
 
 The config lists **renderers as a group**, so more than one runs at once: a tile is

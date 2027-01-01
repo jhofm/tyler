@@ -2,7 +2,7 @@
 
 For each config entry:
 
-1. `top` = the entry itself if it is a directory, otherwise the directory containing it. Absolute.
+1. `top` = the entry itself if it is a directory, otherwise the directory containing it. Absolute. A file entry shares its folder's cache file with every other entry in that folder — only the *selection* differs (file entries tile only themselves, §4a).
 2. `normalize(top)`:
    - strip trailing `\` or `/`
    - lower-case

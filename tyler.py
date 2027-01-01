@@ -13,7 +13,7 @@ src/media.py (the tile model, media-path resolution), src/cache.py (cache naming
 CSV rows), src/cli.py (argument parsing). Plugins live in src/renderers/ and
 src/layouts/; the two mpv renderers share src/renderers/_mpv_base.py.
 
-Any number of optional arguments name media directories (or files in them) and
+Any number of optional arguments name media directories (or single files, which tile only themselves) and
 override the config's media-paths: `run <path>...` scans those directories first,
 then tiles them, so a first run needs no edited config file.
 

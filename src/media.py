@@ -70,7 +70,9 @@ def top_dirs(paths: list) -> list:
 
     An entry that exists as a directory is its own top directory; an entry that
     exists as a *file* uses its containing directory. An entry that does not exist
-    at all is skipped — its parent is never scanned.
+    at all is skipped — its parent is never scanned. A file entry names exactly
+    that one file, not the whole directory: `explicit_by_top` keeps the
+    distinction, so a run started from named files tiles only those files.
     """
     tops, seen = [], set()
     for raw in paths:
@@ -88,3 +90,26 @@ def top_dirs(paths: list) -> list:
         seen.add(key)
         tops.append(top)
     return tops
+
+
+def explicit_by_top(paths: list) -> dict:
+    """The file entries named explicitly, grouped by their top directory.
+
+    Maps `path_key(top)` to the absolute paths of the entries that exist as
+    files, in `paths` order. A top directory named as a directory entry itself
+    is unrestricted (absent from the map): it walks whole, as before. When a
+    directory and a file inside it are both named, the directory wins, so the
+    top is unrestricted. A top whose entries are only files restricts the
+    scan and the run pool to exactly those files — sending one or more media
+    files to `tyler run` tiles only those files, never the rest of the folder.
+    """
+    unrestricted, files = set(), {}
+    for raw in paths:
+        p = os.path.abspath(os.path.expanduser(raw))
+        if os.path.isdir(p):
+            unrestricted.add(path_key(p))
+        elif os.path.isfile(p):
+            files.setdefault(path_key(os.path.dirname(p)), []).append(p)
+    for key in unrestricted:
+        files.pop(key, None)
+    return files

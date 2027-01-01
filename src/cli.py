@@ -38,7 +38,7 @@ def build_parser() -> argparse.ArgumentParser:
                         "setup: register/unregister the folder context menu entry")
     p.add_argument(
         "paths", nargs="*", metavar="path",
-        help="media directories (or files in them) to use instead of the config's "
+        help="media directories (or single files, which tile only themselves) to use instead of the config's "
              "media-paths; repeatable",
     )
     p.add_argument(

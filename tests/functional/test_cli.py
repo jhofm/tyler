@@ -13,7 +13,7 @@ from .support import (MEDIA, ROOT, TCT, TESTS, rel, ensure_fixtures, read_text, 
                       run_cli, write_config)
 
 from src import config
-from src.cache import cache_file
+from src.cache import cache_file, read_cache
 
 CACHE = os.path.join(TCT, "cli_cache")
 BASE = (f"media-paths:\n  - {rel(MEDIA)}\n"
@@ -374,11 +374,46 @@ class TestPathArgument(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertEqual(self.cache_roots(), [f"# root={MEDIA}"])
 
-    def test_a_file_argument_scans_its_containing_directory(self):
+    def test_a_file_argument_scans_only_that_file(self):
+        # A file entry names exactly that file, not the folder it sits in:
+        # only it is probed, and only it lands in the cache.
         code, out = run_cli(["scan", "--config", self.cfg,
                             os.path.join(MEDIA, "1920x1080_a.png")])
         self.assertEqual(code, 0, out)
+        self.assertIn("1 candidates", out)
         self.assertEqual(self.cache_roots(), [f"# root={MEDIA}"])
+        self.assertEqual(list(read_cache(cache_file(PATH_CACHE, MEDIA))),
+                         ["1920x1080_a.png"])
+
+    def test_two_file_arguments_scan_only_those_two_files(self):
+        code, out = run_cli(["scan", "--config", self.cfg,
+                            os.path.join(MEDIA, "1920x1080_a.png"),
+                            os.path.join(MEDIA, "640x360_v.mp4")])
+        self.assertEqual(code, 0, out)
+        self.assertIn("2 candidates", out)
+        self.assertEqual(sorted(read_cache(cache_file(PATH_CACHE, MEDIA))),
+                         ["1920x1080_a.png", "640x360_v.mp4"])
+
+    def test_scanning_one_file_preserves_the_rest_of_the_cache(self):
+        # Probing one file must not drop the folder's other rows: the
+        # cache is per top directory (§7), the selection is per file.
+        code, out = run_cli(["scan", "--config", self.cfg, MEDIA])
+        self.assertEqual(code, 0, out)
+        code, out = run_cli(["scan", "--config", self.cfg,
+                            os.path.join(MEDIA, "1920x1080_a.png")])
+        self.assertEqual(code, 0, out)
+        self.assertIn("1 candidates", out)
+        self.assertGreater(len(read_cache(cache_file(PATH_CACHE, MEDIA))), 1)
+
+    def test_run_with_one_file_tiles_only_that_file(self):
+        # The whole point of SendTo (§16f): one media file handed to
+        # `run` tiles only that file, repeated to fill the tile count.
+        code, out = run_cli(["run", "--config", self.cfg, "--dry-run", "--seed", "42",
+                            "--tile-min", "6", "--tile-max", "6",
+                            os.path.join(MEDIA, "1920x1080_a.png")])
+        self.assertEqual(code, 0, out)
+        self.assertIn("1 candidates", out)      # the implicit scan probed one file
+        self.assertEqual(out.count("1920x1080_a.png"), 12)  # 6 tiles, path + command line
 
     def test_run_with_a_path_scans_it_before_tiling(self):
         code, out = run_cli(["run", "--config", self.cfg, "--dry-run", "--seed", "42",

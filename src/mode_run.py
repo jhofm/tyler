@@ -1,6 +1,9 @@
 """Run mode (docs/tyler-spec.md §10, §12, §13): read the caches, turn files into tiles,
 pick n of them, pack the work area and launch one borderless window per tile.
 
+A run started from file entries tiles only those files, never the rest of
+their folder (`explicit_by_top`); a directory entry tiles the whole folder.
+
 Nothing here probes media: the pool comes from the cache files `scan` wrote (§8).
 """
 from __future__ import annotations
@@ -35,7 +38,7 @@ from src.config import (
 )
 from src.exit_hook import (STOP_DEADLINE, KeyboardHook, KeyDispatch, VK_ESCAPE,
                            VK_LEFT, VK_Q, VK_RIGHT, VK_SPACE)
-from src.media import MediaItem, Rect, path_key, top_dirs
+from src.media import MediaItem, Rect, explicit_by_top, path_key, top_dirs
 from src.tiles import TileRegistry
 
 # Measured with GetWindowRect on real mpv launches: Windows refuses a window
@@ -453,7 +456,8 @@ def rects_valid(rects, W: int, H: int, n: int):
     return out
 
 
-def load_pool(cfg: Config, tops: list, renderers: dict) -> list:
+def load_pool(cfg: Config, tops: list, renderers: dict,
+              explicit: dict | None = None) -> list:
     """Every cached file a renderer will play, as tiles.
 
     A row whose file has since been deleted is dropped here, not from the cache:
@@ -479,6 +483,9 @@ def load_pool(cfg: Config, tops: list, renderers: dict) -> list:
         for rel, item in entries.items():
             abspath = os.path.join(root, rel)
             key = path_key(abspath)
+            selected = (explicit or {}).get(path_key(top))
+            if selected is not None and key not in {path_key(p) for p in selected}:
+                continue  # a file entry names only itself, not the folder
             if key in seen:
                 warn(f"duplicate media across caches, keeping first: {abspath}")
                 continue
@@ -750,7 +757,7 @@ def run(cfg: Config, dry_run: bool, verbose: bool, seed: int | None) -> int:
     except ConfigError as e:
         fail(e.code, str(e))
 
-    media = load_pool(cfg, tops, renderers)
+    media = load_pool(cfg, tops, renderers, explicit_by_top(cfg.media_paths))
     # §13.2: images sharing an aspect ratio become one slideshow tile before the
     # layout counts tiles.
     pool = build_tiles(cfg, renderers, media)

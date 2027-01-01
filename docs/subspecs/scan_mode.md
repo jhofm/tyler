@@ -8,7 +8,7 @@ Load config (exit 2 on failure). Resolve `ffprobe` from PATH (exit 4 if absent �
 ### 9b. Candidate collection
 For each top directory, in config order, walk with an **explicit stack** (no recursion):
 
-- top directory is depth 0; children are depth+1; stop descending at depth `scan.max-depth`.
+- top directory is depth 0; children are depth+1; stop descending at depth `scan.max-depth`. A top directory that came from *file* entries (a `media-paths` or positional file) is not walked at all: only the named files are candidates, in the order given, and the cache keeps every other row it already holds (§9f).
 - Collect every file whose lower-cased extension is in `scan.file-extensions`. That list is the scan's own ceiling and is *not* limited by what a renderer accepts — a file scan caches but no renderer claims is skipped later, with a warning (§6, §13).
 - Collection completes **before** probing, because the probe batch for a top directory (§9d) cannot start until its candidate list is complete.
 

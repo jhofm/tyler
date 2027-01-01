@@ -16,7 +16,7 @@ sys.path.insert(0, ROOT)
 
 from src.cache import cache_file, write_cache
 from src.config import Config, LayoutConfig, RendererConfig, ScanConfig
-from src.media import MediaItem, path_key, top_dirs
+from src.media import MediaItem, explicit_by_top, path_key, top_dirs
 from src.mode_run import load_pool
 
 
@@ -104,6 +104,73 @@ class TestPool(unittest.TestCase):
             self.assertEqual([p.path for p in pool], [media])
             self.assertEqual(pool[0].renderer, "gifchecker")
 
+
+
+class TestExplicitByTop(unittest.TestCase):
+    def test_file_entries_group_by_containing_directory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            a = os.path.join(tmp, "a.mp4")
+            b = os.path.join(tmp, "b.png")
+            open(a, "wb").close()
+            open(b, "wb").close()
+            grouped = explicit_by_top([a, b])
+            self.assertEqual(grouped, {path_key(tmp): [a, b]})
+
+    def test_directory_entry_is_unrestricted(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(explicit_by_top([tmp]), {})
+
+    def test_directory_entry_wins_over_files_inside_it(self):
+        # Naming the folder as well as a file inside it walks the folder,
+        # so the file entry does not restrict the top.
+        with tempfile.TemporaryDirectory() as tmp:
+            open(os.path.join(tmp, "a.mp4"), "wb").close()
+            self.assertEqual(explicit_by_top([tmp, os.path.join(tmp, "a.mp4")]), {})
+
+
+class TestPoolExplicitFiles(unittest.TestCase):
+    def test_only_the_named_files_enter_the_pool(self):
+        # The cache holds the whole folder, but a run started from one file
+        # of it must tile only that file (SendTo: §16f).
+        with tempfile.TemporaryDirectory() as tmp:
+            cache_dir = os.path.join(tmp, "cache")
+            os.mkdir(cache_dir)
+            top = os.path.join(tmp, "Media")
+            os.mkdir(top)
+            for name in ("a.mp4", "b.mp4"):
+                open(os.path.join(top, name), "wb").close()
+            write_cache(cache_file(cache_dir, top), top, ["a.mp4", "b.mp4"],
+                        {"a.mp4": MediaItem("a.mp4", 1920, 1080, "16:9", 0.5, None),
+                         "b.mp4": MediaItem("b.mp4", 1920, 1080, "16:9", 0.5, None)})
+            cfg = Config(
+                media_paths=[os.path.join(top, "b.mp4")],
+                renderers=[RendererConfig("mpv-video", {"file-extensions": {"mp4"}})],
+                layout=LayoutConfig("pack", 60, 6, 15),
+                scan=ScanConfig(cache_dir, 50, set(), 1),
+            )
+            pool = load_pool(cfg, [top], {}, explicit_by_top(cfg.media_paths))
+            self.assertEqual([p.path for p in pool], [os.path.join(top, "b.mp4")])
+
+    def test_directory_media_paths_keep_the_whole_pool(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cache_dir = os.path.join(tmp, "cache")
+            os.mkdir(cache_dir)
+            top = os.path.join(tmp, "Media")
+            os.mkdir(top)
+            for name in ("a.mp4", "b.mp4"):
+                open(os.path.join(top, name), "wb").close()
+            write_cache(cache_file(cache_dir, top), top, ["a.mp4", "b.mp4"],
+                        {"a.mp4": MediaItem("a.mp4", 1920, 1080, "16:9", 0.5, None),
+                         "b.mp4": MediaItem("b.mp4", 1920, 1080, "16:9", 0.5, None)})
+            cfg = Config(
+                media_paths=[top],
+                renderers=[RendererConfig("mpv-video", {"file-extensions": {"mp4"}})],
+                layout=LayoutConfig("pack", 60, 6, 15),
+                scan=ScanConfig(cache_dir, 50, set(), 1),
+            )
+            pool = load_pool(cfg, [top], {}, explicit_by_top(cfg.media_paths))
+            self.assertEqual(sorted(p.path for p in pool),
+                             sorted(os.path.join(top, n) for n in ("a.mp4", "b.mp4")))
 
 if __name__ == "__main__":
     unittest.main()

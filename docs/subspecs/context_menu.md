@@ -43,6 +43,7 @@ Explorer launches a `Directory\shell` verb **once per selected item**: selecting
 ```
 
 - **target / arguments** — the interpreter and `"<tyler.py>" run`: the verb's command minus the placeholder. Explorer appends every selected path itself, quoted, so no `\.` terminator is needed — and tyler.py's own path is a file, never a drive root.
+- **file selection** — when the selection is media *files* (one or several, from one or more folders), the run tiles only those files: the implicit scan probes exactly them and the pool is restricted to them, so the rest of their folders never appear (§4a). Sending a folder still tiles the whole folder, as before.
 - **working directory** — the checkout root, so a relative `media-paths` entry resolves as it would when tyler is launched from the checkout (§6).
 - **creation** — `WScript.Shell.CreateShortcut` through PowerShell's `-EncodedCommand` (base64 UTF-16LE), so no path can be mangled by command-line quoting or the console code page. A failed write is exit 5 (§5); the verbs stay written and re-running setup retries.
 - **ownership** — setup owns `Tile with tyler.lnk` in SendTo and re-running refreshes it, the same contract as the verb rewrite in §16c.

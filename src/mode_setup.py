@@ -11,7 +11,8 @@ Explorer launches a `Directory\shell` verb once per selected item, so a
 multi-selection fans out into one tyler process per folder (measured: two
 folders, two processes; `MultiSelectModel` = `Player` on the verb key does not
 change that for this scope). The Send to menu hands the whole selection to a
-single process as arguments instead (measured the same day), so setup also
+single process as arguments instead (files only:
+the selected files, never their folders) (measured the same day), so setup also
 writes a shortcut into the per-user SendTo folder (§16f).
 
 The command is built from absolute paths (the interpreter tyler was launched with
