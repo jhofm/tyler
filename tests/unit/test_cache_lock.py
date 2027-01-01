@@ -176,6 +176,9 @@ class TestCacheDirLock(unittest.TestCase):
         # The holder lets go: the child takes the lock, prints 'locked', exits.
         reader.join(timeout=60)
         proc.wait(timeout=60)
+        # The drain thread is done with the pipe; close it so the wrapper does
+        # not end up as an unclosed-file ResourceWarning at GC.
+        proc.stdout.close()
         out = "".join(lines)
         self.assertEqual(proc.returncode, 0, out)
         self.assertIn("locked", out)
