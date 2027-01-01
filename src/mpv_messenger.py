@@ -46,10 +46,10 @@ class MpvMessenger:
         Instances without a rect (stubs in tests) sort last, so a run
         without rects falls back to the first instance added.
         """
-        placed = [inst for inst in self.dispatch.instances.values()
-                  if inst.rect is not None]
+        live = [inst for inst in self.dispatch.instances.values() if inst.alive()]
+        placed = [inst for inst in live if inst.rect is not None]
         if not placed:
-            return next(iter(self.dispatch.instances), None)
+            return live[0].id if live else None
         return min(placed, key=lambda inst: (inst.rect.y, inst.rect.x)).id
 
     def push(self, text: str, alignment: str = "center", duration: float = 1.0,
