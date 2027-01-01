@@ -216,7 +216,7 @@ def _enumerate_exact(ratios, W, H, w_floor, h_floor, cols, orig, row):
     # the per-pattern suffix sums in `_segs` only add these up.
     res = {(i, j): _reserve_width(ratios[i:j], H, w_floor, h_floor, orig[i:j], row)
            for i in range(n) for j in range(i + 1, n + 1)}
-    best = None
+    candidates = []
     for mask in range(1 << (n - 1)):
         cuts = [j for j in range(1, n) if (mask >> (j - 1)) & 1] + [n]
         i = 0
@@ -228,10 +228,9 @@ def _enumerate_exact(ratios, W, H, w_floor, h_floor, cols, orig, row):
             eff = _segs(ratios, W, H, w_floor, h_floor, cols, cuts, orig, row, res)
             if eff is None:
                 continue
-            key = _score(eff)
-            if best is None or key > best[0]:
-                best = (key, eff)
-    return best
+            candidates.append((_score(eff), eff))
+    candidates.sort(key=lambda c: c[0], reverse=True)
+    return candidates
 
 
 def _enumerate_beam(ratios, W, H, w_floor, h_floor, cols, orig, row, beam=BEAM):
@@ -283,9 +282,9 @@ def _enumerate_beam(ratios, W, H, w_floor, h_floor, cols, orig, row, beam=BEAM):
                     lst[lst.index(old)] = nxt
     final = states.get(n)
     if not final:
-        return None
-    best = max(final, key=lambda s: s[1])
-    return best[1], best[2]
+        return []
+    candidates = sorted(((s[1], s[2]) for s in final), key=lambda c: c[0], reverse=True)
+    return candidates
 
 
 def _columns(ratios, W, H, w_floor, h_floor, orig, row):
@@ -301,6 +300,7 @@ def _columns(ratios, W, H, w_floor, h_floor, orig, row):
 
 
 def _partition(ratios, W, H, w_floor, h_floor, orig=None, row=False):
+    """All feasible partitions of `ratios`, best score first."""
     # _column is memoised on the group, so groups must be hashable slices.
     ratios = tuple(ratios)
     if orig is None:
@@ -314,34 +314,38 @@ def _partition(ratios, W, H, w_floor, h_floor, orig=None, row=False):
 
 
 def _pack(W, H, ratios, w_floor, h_floor, orig=None, row=False):
-    """Column packing: returns (score, [(x, y, w, h, ratio)]) or None."""
+    """Column packing: every feasible partition, best score first."""
     found = _partition(ratios, W, H, w_floor, h_floor, orig, row)
-    if found is None:
-        return None
-    key, segs = found
-    rects = []
-    x = 0
-    for i, j, (w, used, _dev, _minside, hs) in segs:
-        y = 0
-        for k, h in enumerate(hs):
-            rects.append((x, y, w, h, ratios[i + k]))
-            y += h
-        x += w
-    return key, rects
+    out = []
+    for key, segs in found:
+        rects = []
+        x = 0
+        for i, j, (w, used, _dev, _minside, hs) in segs:
+            y = 0
+            for k, h in enumerate(hs):
+                rects.append((x, y, w, h, ratios[i + k]))
+                y += h
+            x += w
+        out.append((key, rects))
+    return out
 
 
-def _layout(W, H, ratios, n, min_cell=DEFAULT_MIN_CELL):
+def _layout(W, H, ratios, n, min_cell=DEFAULT_MIN_CELL, variant=0):
     """Exactly n rects. Returns (rects, family) or None.
 
     `ratios` arrives in the order core sorted the items (descending float ratio);
     the sort below is stable, so rect k still belongs to item k. The min_cell floor
     is relaxed 60 -> 20 -> 1 only when no packing fits it, and packing stops at the
     first level where every tile is within DEV_LIMIT of its own ratio.
+
+    `variant` picks the variant-th best packing at that level (0 = the best,
+    as the initial launch uses); a relayout walks variants until its layout
+    differs from the one on screen, so even a pool smaller than tile-min
+    (repeats, same ratios) can repack differently.
     """
     if n <= 0 or n > W * H:
         return None
     ratios = sorted(ratios, key=lambda r: r[0] / r[1], reverse=True)
-    best = None
     for mc in (min_cell, 20, 1):
         # The Windows window minimum is a hard floor on any screen big enough to
         # host it: a rect below it gets a window physically larger than the rect,
@@ -349,31 +353,42 @@ def _layout(W, H, ratios, n, min_cell=DEFAULT_MIN_CELL):
         # the relaxed cell.
         wf = max(mc, MIN_WINDOW_WIDTH) if W >= MIN_WINDOW_WIDTH else mc
         hf = max(mc, MIN_WINDOW_HEIGHT) if H >= MIN_WINDOW_HEIGHT else mc
+        candidates = []
         for family in ("col", "row"):
             packed = (_pack(W, H, ratios, wf, hf) if family == "col"
                       else _pack(H, W, [(b, a) for a, b in ratios], hf, wf,
                                  orig=ratios, row=True))
-            if packed is None:
-                continue
-            key, rects = packed
-            if family == "row":
-                rects = [(y, x, h, w, (b, a)) for x, y, w, h, (a, b) in rects]
-            if best is None or key > best[0]:
-                best = (key, family, rects)
-        if best and best[0][0]:
-            break
-    if best is None:
-        return None
-    return best[2], best[1]
+            for key, rects in packed:
+                if family == "row":
+                    rects = [(y, x, h, w, (b, a)) for x, y, w, h, (a, b) in rects]
+                candidates.append((key, family, rects))
+        if not candidates:
+            continue
+        candidates.sort(key=lambda c: c[0], reverse=True)
+        if not candidates[0][0][0]:
+            continue  # nothing within DEV_LIMIT at this floor; relax it
+        if variant:
+            # Skip near-ties: a partition whose rect sizes all match the
+            # best within 2 px is the same layout, not a repack.
+            best_sizes = sorted((r[2], r[3]) for r in candidates[0][2])
+            candidates = [
+                c for c in candidates
+                if any(abs(s[0] - b[0]) > 2 or abs(s[1] - b[1]) > 2
+                       for s, b in zip(sorted((r[2], r[3]) for r in c[2]),
+                                       best_sizes))
+            ] or candidates[:1]
+        key, family, rects = candidates[min(variant, len(candidates) - 1)]
+        return rects, family
+    return None
 
 
 class Layout:
     name = "pack"
 
-    def plan(self, W, H, items, cfg):
+    def plan(self, W, H, items, cfg, variant=0):
         min_cell = cfg.layout.min_cell
         ratios = [reduce(item.width, item.height) for item in items]
-        result = _layout(W, H, ratios, len(items), min_cell)
+        result = _layout(W, H, ratios, len(items), min_cell, variant=variant)
         if result is None:
             wf = max(min_cell, MIN_WINDOW_WIDTH) if W >= MIN_WINDOW_WIDTH else min_cell
             hf = max(min_cell, MIN_WINDOW_HEIGHT) if H >= MIN_WINDOW_HEIGHT else min_cell
