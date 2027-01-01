@@ -347,9 +347,11 @@ class TestDispatch(unittest.TestCase):
                               video2, seekable=True)
         dispatch.add_instance(3, Handle(), StubRenderer().terminate, "tile 3", slide)
         self.assertEqual(dispatch.seek(-10.0), [])
-        step = ("seek", -10.0, "relative-percent")
-        self.assertEqual(video1.sent, [step])
-        self.assertEqual(video2.sent, [step])
+        # No `data` in the stub replies, so the wrap read falls back to the
+        # relative-percent seek; the slideshow tile is never asked.
+        reads = [("get_property", "time-pos"), ("get_property", "duration")]
+        self.assertEqual(video1.sent, reads + [("seek", -10.0, "relative-percent")])
+        self.assertEqual(video2.sent, reads + [("seek", -10.0, "relative-percent")])
         self.assertEqual(slide.sent, [])
 
     def test_get_property_returns_the_data_value(self):
@@ -359,6 +361,33 @@ class TestDispatch(unittest.TestCase):
                               StubIpc(replies=[{"data": 12.5, "error": "success"}]))
         self.assertEqual(dispatch.get_property(1, "time-pos"), 12.5)
         self.assertEqual(dispatch.instances[1].ipc.sent, [("get_property", "time-pos")])
+
+    def test_seek_wraps_past_the_beginning(self):
+        """§12e: LEFT at 0:05 in a 1 h video with a 2 % interval seeks to
+        about 00:58:53, not 0 - the step wraps around the end."""
+        dispatch = KeyDispatch()
+        dispatch.add_instance(1, Handle(), StubRenderer().terminate, "tile 1",
+                              StubIpc(replies=[{"data": 5.0, "error": "success"},
+                                                {"data": 3600.0, "error": "success"},
+                                                {"error": "success"}]),
+                              seekable=True)
+        self.assertEqual(dispatch.seek(-2.0), [])
+        self.assertEqual(dispatch.instances[1].ipc.sent,
+                         [("get_property", "time-pos"),
+                          ("get_property", "duration"),
+                          ("seek", 3533.0, "absolute")])
+
+    def test_seek_wraps_past_the_end(self):
+        """RIGHT past the end wraps to the beginning, not the last frame."""
+        dispatch = KeyDispatch()
+        dispatch.add_instance(1, Handle(), StubRenderer().terminate, "tile 1",
+                              StubIpc(replies=[{"data": 3590.0, "error": "success"},
+                                                {"data": 3600.0, "error": "success"},
+                                                {"error": "success"}]),
+                              seekable=True)
+        self.assertEqual(dispatch.seek(2.0), [])
+        self.assertEqual(dispatch.instances[1].ipc.sent[-1],
+                         ("seek", 62.0, "absolute"))
 
     def test_seek_reports_the_seekable_tiles_that_got_no_reply(self):
         """A tile whose pipe will not open is reported like `send_all` does;
