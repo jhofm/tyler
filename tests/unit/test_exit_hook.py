@@ -336,6 +336,32 @@ class TestDispatch(unittest.TestCase):
         self.assertEqual(dispatch.send_all(("keypress", "n")), [])
         self.assertEqual([ipc.sent for ipc in ipcs], [[("keypress", "n")]] * 3)
 
+    def test_seek_steps_only_the_seekable_tiles(self):
+        """§12e: LEFT/RIGHT address only the tiles whose renderer declared them
+        seekable; a slideshow tile's pipe is never written to."""
+        video1, video2, slide = StubIpc(), StubIpc(), StubIpc()
+        dispatch = KeyDispatch()
+        dispatch.add_instance(1, Handle(), StubRenderer().terminate, "tile 1",
+                              video1, seekable=True)
+        dispatch.add_instance(2, Handle(), StubRenderer().terminate, "tile 2",
+                              video2, seekable=True)
+        dispatch.add_instance(3, Handle(), StubRenderer().terminate, "tile 3", slide)
+        self.assertEqual(dispatch.seek(-10.0), [])
+        step = ("seek", -10.0, "relative-percent")
+        self.assertEqual(video1.sent, [step])
+        self.assertEqual(video2.sent, [step])
+        self.assertEqual(slide.sent, [])
+
+    def test_seek_reports_the_seekable_tiles_that_got_no_reply(self):
+        """A tile whose pipe will not open is reported like `send_all` does;
+        a non-seekable tile is not reported even though it was never asked."""
+        dead = StubIpc(never_open=True)
+        dispatch = KeyDispatch()
+        dispatch.add_instance(1, Handle(), StubRenderer().terminate, "tile 1",
+                              dead, seekable=True)
+        dispatch.add_instance(2, Handle(), StubRenderer().terminate, "tile 2", StubIpc())
+        self.assertEqual(dispatch.seek(10.0), ["tile 1"])
+
     def test_close_ipc_releases_every_client(self):
         ipcs = [StubIpc() for _ in range(2)]
         dispatch = KeyDispatch()

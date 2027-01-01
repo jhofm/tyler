@@ -27,6 +27,7 @@ class Renderer(MpvRenderer):
   matches no configured renderer, is **exit 1**. `scan` mode ignores the flag with a warning.
 - Which renderer handles a file is decided by `file-extensions` and, when several renderers list the same extension, by the renderer's own `claims(item)` (§13.3). A cached file no renderer will play is skipped with a warning when the pool is built, and so is a cached row whose file has since been deleted: the row stays in the cache (§8) so a restored file keeps its edited weight, but nothing is ever tiled from a path that is not on disk. Each tile carries the renderer that claimed it, so grouping never loses the owner (§13.2).
 - Each renderer ships `docs/<name>-reference.md` documenting the flags it uses. Both mpv renderers share `docs/mpv-reference.md` because the only differences are the loop flags and the media arguments (§11).
+- Optional class attribute `seekable` (default `False`): when `True`, the LEFT/RIGHT keys (§12e) step the tile's play position over its IPC pipe (`KeyDispatch.seek`). `mpv-video` declares it; `mpv-slideshow` does not — a playlist has no single position to step through. A renderer that omits the attribute is not seekable.
 
 ### 13.1 Shared mpv base
 

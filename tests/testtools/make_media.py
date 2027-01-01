@@ -63,13 +63,18 @@ for name in ("extra.jpg", "has,comma.png", "notes.txt"):     # text fixtures, LF
         f.write("x" if name != "notes.txt" else "not media\n")
 
 def mp4(path, w, h, rgb, seconds):
-    """Solid-colour video, so pixel checks still work on a moving tile."""
+    """Solid-colour video, so pixel checks still work on a moving tile.
+
+    `-g 2` keeps a keyframe at most every two frames: the default GOP leaves a
+    multi-second file a single keyframe at 0, and every IPC seek then snaps back
+    to it (§12e), which would make the seek keys' 10 % steps unmeasurable.
+    """
     if shutil.which("ffmpeg") is None:
-        sys.exit("ffmpeg must be on PATH to generate the required MP4 test fixtures")
+        sys.exit("ffmpeg must on PATH to generate the required MP4 test fixtures")
     colour = "#{:02x}{:02x}{:02x}".format(*rgb)
     subprocess.run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-f", "lavfi",
                     "-i", f"color=c={colour}:s={w}x{h}:d={seconds}",
-                    "-t", str(seconds), path], check=True)
+                    "-t", str(seconds), "-g", "2", path], check=True)
 
 # mpv-video claims video only, so every aspect ratio the geometry checks need has to
 # exist as a video, not just as an image.

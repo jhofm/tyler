@@ -36,7 +36,7 @@ import threading
 import time
 from ctypes import wintypes
 
-from src.mpv_ipc import QUIT_COMMAND
+from src.mpv_ipc import QUIT_COMMAND, seek_command
 
 WH_KEYBOARD_LL = 13
 PM_REMOVE = 1
@@ -46,6 +46,8 @@ LLKHF_UP = 0x80
 VK_ESCAPE = 0x1B
 VK_Q = 0x51
 VK_SPACE = 0x20
+VK_LEFT = 0x25
+VK_RIGHT = 0x27
 RETRY_ATTEMPTS = 3
 QUIT_WAIT = 2.0
 # §15 item 9: every player is gone ~5 s after Ctrl+C. stop_all runs the
@@ -95,18 +97,22 @@ class Instance:
 
     `handle` is the process the renderer launched, `terminate` that renderer's
     shutdown callable, `cleanup` an optional post-exit cleanup callable, `ipc`
-    the tile's IPC client (None for stubs), and `id` the tile identity used for
-    unicast.
+    the tile's IPC client (None for stubs), `id` the tile identity used for
+    unicast, and `seekable` whether the LEFT/RIGHT keys (§12e) step this tile's
+    play position - set from the renderer's `seekable` contract attribute, so
+    slideshow tiles are skipped.
     """
-    __slots__ = ("id", "handle", "terminate", "label", "ipc", "cleanup")
+    __slots__ = ("id", "handle", "terminate", "label", "ipc", "cleanup", "seekable")
 
-    def __init__(self, id, handle, terminate, label: str = "", ipc=None, cleanup=None):
+    def __init__(self, id, handle, terminate, label: str = "", ipc=None, cleanup=None,
+                 seekable: bool = False):
         self.id = id
         self.handle = handle
         self.terminate = terminate
         self.label = label
         self.ipc = ipc
         self.cleanup = cleanup
+        self.seekable = seekable
 
     def alive(self) -> bool:
         """True while the process is still running.
@@ -133,8 +139,8 @@ class KeyDispatch:
         self._stop_threads = []
 
     def add_instance(self, id, handle, terminate, label: str = "", ipc=None,
-                     cleanup=None) -> Instance:
-        instance = Instance(id, handle, terminate, label, ipc, cleanup)
+                     cleanup=None, seekable: bool = False) -> Instance:
+        instance = Instance(id, handle, terminate, label, ipc, cleanup, seekable)
         self.instances[id] = instance
         return instance
 
@@ -394,6 +400,23 @@ class KeyDispatch:
         return [(instance.label or instance.id)
                 for instance in list(self.instances.values())
                 if not self.send(instance.id, command)]
+
+    def seek(self, percent: float) -> list:
+        """Step every seekable tile's play position by `percent` percent (§12e).
+
+        Negative steps backward. Only tiles whose renderer declared them
+        seekable are addressed: a slideshow tile cycles a playlist and has no
+        single position to step through, so LEFT/RIGHT skip it entirely. Returns
+        the labels of the seekable tiles that got no reply - a tile whose pipe is
+        gone simply does not move, like `send` for any other command.
+        """
+        failed = []
+        for instance in list(self.instances.values()):
+            if not instance.seekable:
+                continue
+            if not self.send(instance.id, seek_command(percent)):
+                failed.append(instance.label or instance.id)
+        return failed
 
     def close_ipc(self) -> None:
         """Release every pipe, once no stop worker can still be using one.

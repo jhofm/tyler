@@ -6,6 +6,8 @@ Every flag used here has a row in docs/mpv-reference.md.
 Video only: a tile that mixes a still image with a multi-minute looping video
 never reaches the image, so images belong to a slideshow renderer.
 """
+import random
+
 from ._mpv_base import MpvRenderer
 
 # Video container/codec extensions mpv can decode (verified with the installed
@@ -16,6 +18,12 @@ VIDEO_EXTS = ["mp4", "m4v", "mkv", "mov", "avi", "webm", "mpg", "mpeg",
 
 
 class Renderer(MpvRenderer):
+    # §12e: LEFT/RIGHT step this tile's play position over the pipe, so the
+    # dispatch layer addresses these tiles and skips slideshow tiles (which have
+    # no single position to step through). The renderer contract's optional
+    # attribute; MpvRenderer plugins without it are not seekable.
+    seekable = True
+
     @staticmethod
     def get_default_config() -> dict:
         return {"file-extensions": VIDEO_EXTS}
@@ -42,6 +50,10 @@ class Renderer(MpvRenderer):
             # treats the file as an image. A config that claims stills anyway
             # would otherwise close the tile after mpv's 5 s default.
             "--image-display-duration=inf",
-            # Neighbouring tiles should not all open on their first frame.
-            "--start=50%",
+            # Neighbouring tiles should not all open on their first frame: every
+            # tile draws its own start offset in [0, 90] %. `command()` runs once
+            # per tile (§11), so each tile gets its own draw, and a seeded run
+            # reproduces them - `run` seeds the RNG before it draws anything.
+            # LEFT/RIGHT (§12e) step the play position from here.
+            f"--start={random.randint(0, 90)}%",
         ]

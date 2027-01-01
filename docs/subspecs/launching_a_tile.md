@@ -9,7 +9,7 @@ and the media arguments differ. `src/renderers/mpv_video.py` (one file per tile)
 "{mpv}" --no-config --terminal=no --msg-level=all=error --osc=no --cursor-autohide=always \
   --border=no --title-bar=no --window-corners=donotround --show-in-taskbar=no --mute=yes \
   --geometry={w}x{h}+{x}+{y} --title=tyler-{x}x{y} --input-ipc-server=tyler-{pid}-{tile-id} \
-  --loop-file=inf --image-display-duration=inf --start=50% "{absolute_media_path}"
+  --loop-file=inf --image-display-duration=inf --start={0..90}% "{absolute_media_path}"
 ```
 
 `src/renderers/mpv_slideshow.py` (one playlist per tile, one argument per slide, the largest
@@ -35,7 +35,7 @@ Flags common to both renderers:
 `mpv-video` only:
 
 - `--loop-file=inf` loops the file forever. `--image-display-duration=inf` is a guard: a file reaching this renderer has more than one frame (§13.3), so it never fires in practice, but a config that lists stills for `mpv-video` anyway would otherwise see the tile close after mpv's 5 s default.
-- `--start=50%` seeks to the middle of the file at load, so neighbouring tiles do not all open on their first frame; the loop stays seamless with `--loop-file=inf`.
+- `--start=<0-90>%` seeks each tile to its own randomly drawn offset at load, so neighbouring tiles do not all open on their first frame; the loop stays seamless with `--loop-file=inf`. A seeded run (`--seed`) reproduces the draws, and LEFT/RIGHT (§12e) step the play position from there in 10 % increments.
 
 `mpv-slideshow` only:
 
