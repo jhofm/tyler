@@ -300,7 +300,7 @@ class TestFailureHandling(RendererLifecycleTest):
         tileset's only media returns, instead of the run ending."""
         only = [MediaItem("only.mp4", 1600, 900, "16:9", 0.5, None)]
         original_pool = run_mode.load_pool
-        run_mode.load_pool = lambda cfg, tops, renderers: list(only)
+        run_mode.load_pool = lambda cfg, tops, renderers, explicit=None: list(only)
         self.addCleanup(setattr, run_mode, "load_pool", original_pool)
 
         def kill_then_stop():
@@ -339,7 +339,7 @@ class TestFailureHandling(RendererLifecycleTest):
                     for i in range(200)]
         self.stub.lifetime = 0.3
         original_pool = run_mode.load_pool
-        run_mode.load_pool = lambda cfg, tops, renderers: list(big_pool)
+        run_mode.load_pool = lambda cfg, tops, renderers, explicit=None: list(big_pool)
         self.addCleanup(setattr, run_mode, "load_pool", original_pool)
         self.assertEqual(self.run_exit_code(3), 5)
         self.assertEqual(self.stub.launches,
